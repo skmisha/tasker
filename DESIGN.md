@@ -1,0 +1,59 @@
+# Tasker: design
+
+Collaborative preparation for events (camping, trips, BBQ) with friends. Target: ~5 friends, hosted web app.
+
+## Stack
+- Next.js (TypeScript), hosted on Vercel
+- Postgres (Neon) with Drizzle ORM
+- Auth: username + password (argon2), httpOnly session cookie, login rate limiting
+- Mobile-first web UI; no real-time sync in v1 (refresh/poll)
+
+## Roles
+- **Per event:** `owner` (exactly one, the creator) and `collaborator`.
+- **Global:** `admin` (support/cleanup only, never shown in the event UI).
+
+## Data model
+- **User**: id, username, password_hash, global_role
+- **Event**: id, name, date, location, owner_id, invite_token, invite_expires_at, invite_max_members
+- **Membership**: user_id, event_id, role (owner | collaborator)
+- **Item**: id, event_id, title, type (task | buy), mode (single | per_person | quantity), quantity_total, notes, cost (optional)
+- **Claim**: id, item_id, user_id, quantity, status (todo | done)
+- **Activity** (append-only): id, event_id, actor_id, at, entity, entity_id, action, before (json), after (json)
+
+Tasks and shopping items are one entity (`type`), not two models.
+
+### Item modes
+| Mode | Example | Behavior |
+|---|---|---|
+| `single` | Stove, book campsite | At most one claim. Reassign moves it. |
+| `per_person` | Tent, sleeping bag, beer | One claim per member, auto-created. Each marks their own done. |
+| `quantity` | Water, 12 L | Several claims partly cover the total ("I'll take 4 L"). |
+
+Item status is derived from its claims (unclaimed / partly claimed / claimed / done), never stored.
+
+When a member joins, create their claims for every existing `per_person` item (in the join transaction).
+
+## Invites
+- One reusable link per event: `/join/<invite_token>` (random 128-bit token).
+- Joins as `collaborator` only. Never grants owner/admin.
+- Member cap (default 8), expiry (default 14 days).
+- Owner can revoke/regenerate (old link dies immediately), and can see/remove members.
+- Joining requires login + an explicit "Join event" button. A plain GET (e.g. a WhatsApp link-preview bot) must not consume a slot.
+- No account yet: signup, then auto-join. Keep signup to username + password.
+- Never log the token in the activity feed; log "joined via invite link".
+
+## Activity log
+Written in the same transaction as every change: add, edit, assign, reassign, claim, unclaim, done, undone, delete, join, leave, invite regenerated. Notifications later are built on top of these rows.
+
+## v1 scope
+1. Signup/login, invite link
+2. Create event, per-event roles
+3. Item list with the three modes, one-tap "take it", reassign, mark done
+4. "My stuff" view, progress bar, "unclaimed" filter
+5. Per-event activity feed
+6. Camping template with seed items
+
+Not in v1: notifications, costs/settlement, comments, per-item permissions, real-time sync, native apps.
+
+## Design assets
+Generated with Higgsfield (Recraft V4.1 vector). Candidate app icons are in `design/icons/` (`tent-1..4.svg`). Palette: forest green + sunset orange, flat, rounded. Pick one before use.
