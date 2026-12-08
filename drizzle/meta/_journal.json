@@ -8,6 +8,13 @@
       "when": 1796720742068,
       "tag": "0000_lowly_mikhail_rasputin",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796746548409,
+      "tag": "0001_telegram",
+      "breakpoints": true
     }
   ]
 }

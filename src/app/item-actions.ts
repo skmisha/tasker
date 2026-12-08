@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { getDb } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { appOrigin, requireUser } from "@/lib/auth";
+import { dispatchNotifications } from "@/lib/notify";
 import { DomainError } from "@/lib/domain";
 import * as it from "@/lib/items";
 
@@ -24,6 +26,15 @@ async function run(eventId: unknown, fn: (userId: string, db: Db) => Promise<unk
     if (e instanceof DomainError) error = e.message;
     else throw e;
   }
+  // Telegram messages go out after the response is sent, so a slow Telegram never slows a tap.
+  const origin = await appOrigin();
+  after(async () => {
+    try {
+      await dispatchNotifications(await getDb(), id, origin);
+    } catch (e) {
+      console.error("notify failed", e instanceof Error ? e.message : e);
+    }
+  });
   // Refresh even on error: a stale screen ("already taken") should show the real state.
   revalidatePath(`/events/${id}`);
   return error ? { error } : {};

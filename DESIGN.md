@@ -83,3 +83,16 @@ Everyone in an event can change anything, so every change is visible:
   `importItems` re-parses, limits 200 rows / 200 KB, inserts in one transaction and logs one "added" line per item.
 - Export (`GET /api/events/:id/export`, members only) writes the same format; cells starting with `= + - @` are prefixed with `'`
   so spreadsheets do not run them as formulas.
+
+## Telegram notifications
+- Linking: Notifications page (bell in the header) → "Connect Telegram" creates a one-time code (30 min, only its hash is stored) and a
+  `t.me/<bot>?start=<code>` link. Pressing Start sends `/start <code>` to `/api/telegram/webhook`, which stores the chat id.
+  `/stop` in the chat or "Disconnect" in the app unlinks. One chat belongs to one account.
+- The webhook only accepts calls carrying `TELEGRAM_WEBHOOK_SECRET` (constant-time check). One-time registration with Telegram:
+  open `/api/telegram/setup?key=<TELEGRAM_WEBHOOK_SECRET>` after deploying.
+- Who is told (never the person who did it): the person a claim was handed to or taken from, someone removed from an item, the holder when
+  someone else marks their line done, everyone holding an item that is edited or deleted, and the owner when a friend joins.
+  Wording is the activity feed's wording.
+- Mechanics: after each action `dispatchNotifications` claims the event's unhandled activity rows with `UPDATE … SET notified = true RETURNING`
+  (so nothing is sent twice) and sends in `after()`, so a slow Telegram never slows a tap. No bot configured = rows are just marked.
+  A chat that blocked the bot is forgotten automatically.

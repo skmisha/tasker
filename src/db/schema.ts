@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -22,6 +23,10 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   role: globalRole("role").notNull().default("user"),
+  // Telegram notifications: chat id once linked; a short-lived hashed token while linking.
+  telegramChatId: text("telegram_chat_id"),
+  telegramLinkHash: text("telegram_link_hash"),
+  telegramLinkExpires: timestamp("telegram_link_expires", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -96,6 +101,8 @@ export const activity = pgTable(
     action: text("action").notNull(),
     before: jsonb("before"),
     after: jsonb("after"),
+    // Set to true when notifications for this row were handled (sent or not needed). Claimed atomically.
+    notified: boolean("notified").notNull().default(false),
   },
   (t) => [index("activity_event_idx").on(t.eventId, t.at)],
 );

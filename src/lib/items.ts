@@ -155,9 +155,10 @@ export async function deleteItem(db: DB, actorId: string, itemId: string) {
     const item = await lockItem(tx as Tx, itemId);
     const m = await requireMember(tx as Tx, actorId, item.eventId);
     if (m.role !== "owner") throw new DomainError("Only the owner can delete items");
+    const holders = await tx.select({ userId: claims.userId }).from(claims).where(eq(claims.itemId, itemId));
     await tx.insert(activity).values({
       eventId: item.eventId, actorId, entity: "item", entityId: itemId, action: "deleted",
-      before: { title: item.title },
+      before: { title: item.title, userIds: holders.map((h) => h.userId) },
     });
     await tx.delete(items).where(eq(items.id, itemId));
   });

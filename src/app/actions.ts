@@ -1,8 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getDb } from "@/db";
-import { endSession, requireUser, startSession, throttled } from "@/lib/auth";
+import { appOrigin, endSession, requireUser, startSession, throttled } from "@/lib/auth";
+import { dispatchNotifications } from "@/lib/notify";
 import * as d from "@/lib/domain";
 
 export type FormState = { error?: string } | undefined;
@@ -68,6 +70,14 @@ export async function joinAction(f: FormData) {
     if (e instanceof d.DomainError) redirect(`/join/${token}?error=${encodeURIComponent(e.message)}`);
     throw e;
   }
+  const origin = await appOrigin();
+  after(async () => {
+    try {
+      await dispatchNotifications(await getDb(), eventId, origin);
+    } catch (e) {
+      console.error("notify failed", e instanceof Error ? e.message : e);
+    }
+  });
   redirect(`/events/${eventId}`);
 }
 
