@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { SESSION_DAYS, createSession, destroySession, userForSession } from "./domain";
@@ -47,4 +47,22 @@ export function throttled(key: string, max = 8, windowMs = 10 * 60 * 1000) {
   }
   a.n += 1;
   return a.n > max;
+}
+
+/**
+ * Public origin used to build invite links. Set APP_URL (e.g. https://tasker.example.com) so links
+ * always use the canonical domain, whichever URL the owner happened to open. Accepts a full URL
+ * and keeps only the origin, so a stray path like /login is harmless. Falls back to the request host.
+ */
+export async function appOrigin() {
+  const configured = process.env.APP_URL?.trim();
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // fall through to the request host
+    }
+  }
+  const h = await headers();
+  return `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
 }

@@ -1,9 +1,8 @@
 import { desc, eq } from "drizzle-orm";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { activity, events, memberships, users } from "@/db/schema";
-import { requireUser } from "@/lib/auth";
+import { appOrigin, requireUser } from "@/lib/auth";
 import { getMembership } from "@/lib/domain";
 import { regenerateInviteAction } from "../../actions";
 
@@ -28,8 +27,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     .orderBy(desc(activity.at))
     .limit(30);
 
-  const h = await headers();
-  const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+  const origin = await appOrigin();
 
   return (
     <>
