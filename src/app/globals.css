@@ -25,3 +25,34 @@ ul.plain { list-style:none; padding:0; margin:0; }
 .icon-btn[data-state="copied"] { background:var(--green); color:#fff; border-color:var(--green); }
 .icon-btn[data-state="failed"] { color:#b3261e; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+.tabs { display:flex; gap:6px; flex-wrap:wrap; }
+.tab { padding:6px 12px; border-radius:99px; border:1px solid var(--line); text-decoration:none; color:var(--ink); font-size:14px; }
+.tab.on { background:var(--green); border-color:var(--green); color:#fff; }
+.tab .count { margin-left:6px; opacity:.75; }
+.bar { height:10px; background:var(--line); border-radius:99px; overflow:hidden; }
+.bar span { display:block; height:100%; background:var(--green); }
+ul.items { display:flex; flex-direction:column; gap:10px; }
+.item { border:1px solid var(--line); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+.item.s-done { background:#f1f8f3; }
+.item-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.pill.alt { background:#e8ece6; color:var(--ink); }
+.pill.st-unclaimed { background:#b3261e; }
+.pill.st-partial { background:var(--orange); }
+.pill.st-claimed { background:#546e7a; }
+.pill.st-done { background:var(--green); }
+.claims { display:flex; flex-direction:column; gap:6px; }
+.claim { display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap; background:var(--bg); border-radius:8px; padding:6px 8px; }
+.claim.done .who { color:var(--green); }
+.acts { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+form.inline { display:flex; gap:6px; align-items:center; }
+.take input[type=number] { width:80px; }
+select { font:inherit; padding:6px; border:1px solid var(--line); border-radius:8px; background:#fff; max-width:150px; }
+button.small { padding:5px 10px; font-size:14px; }
+button.ghost { background:#fff; color:var(--green); border:1px solid var(--line); }
+button.danger { background:#b3261e; }
+details.more summary { cursor:pointer; color:#667; font-size:14px; }
+details.more { display:flex; flex-direction:column; gap:8px; }
+.row { display:flex; gap:8px; flex-wrap:wrap; }
+.row label { flex:1; min-width:120px; }
+form.add { border-top:1px solid var(--line); padding-top:12px; }

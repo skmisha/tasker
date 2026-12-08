@@ -4,11 +4,21 @@ import { getDb } from "@/db";
 import { activity, events, memberships, users } from "@/db/schema";
 import { appOrigin, requireUser } from "@/lib/auth";
 import { getMembership } from "@/lib/domain";
+import { itemsWithClaims } from "@/lib/items";
 import { regenerateInviteAction } from "../../actions";
+import { ItemsSection } from "./items-section";
 import { CopyButton } from "../../copy-button";
 
-export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EventPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ view?: string; error?: string }>;
+}) {
   const { id } = await params;
+  const { view: viewParam, error } = await searchParams;
+  const view = viewParam === "mine" || viewParam === "open" ? viewParam : "all";
   const user = await requireUser(`/events/${id}`);
   const db = await getDb();
   const me = await getMembership(db, user.id, id);
@@ -16,10 +26,11 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
   const [event] = await db.select().from(events).where(eq(events.id, id));
   const members = await db
-    .select({ username: users.username, role: memberships.role })
+    .select({ userId: users.id, username: users.username, role: memberships.role })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.eventId, id));
+  const rows = await itemsWithClaims(db, id);
   const feed = await db
     .select({ at: activity.at, action: activity.action, entity: activity.entity, who: users.username })
     .from(activity)
@@ -34,6 +45,16 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     <>
       <h1>{event.name}</h1>
       <p className="muted">{event.date?.toISOString().slice(0, 10)} {event.location}</p>
+
+      <ItemsSection
+        eventId={id}
+        meId={user.id}
+        isOwner={me.role === "owner"}
+        members={members.map((m) => ({ userId: m.userId, email: m.username }))}
+        rows={rows}
+        view={view}
+        error={error}
+      />
 
       <section className="card">
         <h2>People ({members.length}/{event.inviteMaxMembers})</h2>

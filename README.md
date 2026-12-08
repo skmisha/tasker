@@ -4,8 +4,9 @@ Plan trips and events with friends: shared task/shopping lists, claims, an activ
 People log in with their email address (not verified, so there is no password reset by email yet).
 See [DESIGN.md](DESIGN.md) for the model and scope.
 
-**Status:** accounts, events, shared invite link, per-event roles and the activity log are done.
-Items/claims UI ("my stuff", reassign, done) is next; the tables already exist.
+**Status:** accounts, events, shared invite link, items list (single / everyone-brings-their-own / split amount),
+take, release, reassign, done, "My stuff" and "Unclaimed" views, progress bar, camping template and the
+activity log are done. Next: notifications, costs.
 
 ## Run locally
 
