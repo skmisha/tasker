@@ -71,3 +71,15 @@ Everyone in an event can change anything, so every change is visible:
   Times are relative ("2 min ago"), the full date is in the tooltip.
 - A row changed by someone else in the last 10 minutes shows a small tag: "bob took it · 2 min ago".
 - **History** in an item's ⋯ menu lists everything that happened to that item.
+
+## CSV import / export
+"Import or export CSV" under the quick-add box. Paste text into the box or pick a file (both work), see a preview, then add.
+- Columns: `title, kind, who, amount, note`. Headers are optional and may be English or Russian, in any order. Without a header the
+  columns are read in that order; one column of names also works. Comma, semicolon and tab delimiters are detected (Excel in
+  many locales saves `;`), quotes, BOM and CRLF are handled.
+- kind: bring / task. who: one / everyone / split. An amount with no "who" means split.
+- The preview marks each row as OK, duplicate (same title, case-insensitive, optional "skip") or problem (skipped, with the reason).
+- The parser (`src/lib/csv.ts`) is shared: the browser preview and the server run the same code. The server never trusts the preview:
+  `importItems` re-parses, limits 200 rows / 200 KB, inserts in one transaction and logs one "added" line per item.
+- Export (`GET /api/events/:id/export`, members only) writes the same format; cells starting with `= + - @` are prefixed with `'`
+  so spreadsheets do not run them as formulas.

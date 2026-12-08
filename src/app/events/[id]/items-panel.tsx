@@ -14,6 +14,7 @@ import {
   type ActionResult,
 } from "../../item-actions";
 import type { FeedEntry } from "@/lib/activity-text";
+import { ImportPanel } from "./import-panel";
 import { RelTime } from "../../rel-time";
 import { Select } from "../../select";
 
@@ -23,7 +24,7 @@ export type PStatus = "unclaimed" | "partial" | "claimed" | "done";
 export type PRow = { item: PItem; claims: PClaim[]; status: PStatus };
 export type PMember = { userId: string; email: string };
 
-type Run = (fn: () => Promise<ActionResult | void>) => void;
+type Run = (fn: () => Promise<ActionResult | void>, after?: (r: ActionResult) => void) => void;
 type View = "all" | "mine" | "open";
 
 const short = (email: string) => email.split("@")[0];
@@ -42,14 +43,18 @@ export function ItemsPanel(props: { eventId: string; meId: string; isOwner: bool
   const [view, setView] = useState<View>("all");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [importOpen, setImportOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const run: Run = (fn) => {
+  const run: Run = (fn, after) => {
     start(async () => {
       const r = await fn();
       clearTimeout(timer.current);
       setError(r?.error);
-      if (r?.error) timer.current = setTimeout(() => setError(undefined), 6000);
+      setNotice(r?.notice);
+      if (r?.error || r?.notice) timer.current = setTimeout(() => { setError(undefined); setNotice(undefined); }, 6000);
+      if (r) after?.(r);
     });
   };
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -90,12 +95,19 @@ export function ItemsPanel(props: { eventId: string; meId: string; isOwner: bool
       </div>
 
       <QuickAdd eventId={eventId} run={run} />
+      <ImportPanel eventId={eventId} existingTitles={rows.map((r) => r.item.title)} open={importOpen} onOpenChange={setImportOpen} busy={pending} run={run} />
 
       <div className="toast-slot" aria-live="polite">
         {error && (
           <p className="toast" role="alert">
             {error}
             <button type="button" className="toast-x" aria-label="Dismiss" onClick={() => setError(undefined)}>×</button>
+          </p>
+        )}
+        {notice && (
+          <p className="toast ok" role="status">
+            {notice}
+            <button type="button" className="toast-x" aria-label="Dismiss" onClick={() => setNotice(undefined)}>×</button>
           </p>
         )}
       </div>
@@ -105,6 +117,9 @@ export function ItemsPanel(props: { eventId: string; meId: string; isOwner: bool
           <p className="muted">Nothing here yet. Add the first item above, or start from a ready list.</p>
           <button type="button" className="ghost" disabled={pending} onClick={() => run(() => addTemplateAction({ eventId }))}>
             Add camping list
+          </button>
+          <button type="button" className="ghost" onClick={() => setImportOpen(true)}>
+            Import from CSV
           </button>
         </div>
       ) : (

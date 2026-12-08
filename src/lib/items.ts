@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { DB } from "@/db";
 import { activity, claims, items, memberships } from "@/db/schema";
 import { DomainError, getMembership } from "./domain";
+import { MAX_CHARS, parseItemsCsv } from "./csv";
 
 type Tx = DB;
 export type ItemType = "task" | "buy";
@@ -292,3 +293,43 @@ export async function itemsWithClaims(db: DB, eventId: string) {
   });
 }
 
+
+export type ImportResult = { added: number; duplicates: number; invalid: number };
+
+/**
+ * Imports items from CSV text. The text is parsed again here (the browser preview is only a preview).
+ * Rows with problems are skipped, rows whose title already exists (case-insensitive) are skipped
+ * when `skipDuplicates` is true. Everything is inserted in one transaction, one "added" log line per item.
+ */
+export async function importItems(db: DB, actorId: string, eventId: string, text: string, skipDuplicates = true): Promise<ImportResult> {
+  if (text.length > MAX_CHARS) throw new DomainError("That file is too big (200 KB max)");
+  const parsed = parseItemsCsv(text);
+  if (!parsed.rows.length) throw new DomainError("No items found in that text");
+  if (parsed.tooMany) throw new DomainError("Too many rows (200 max per import)");
+
+  return db.transaction(async (tx) => {
+    await requireMember(tx as Tx, actorId, eventId);
+    const existing = await tx.select({ title: items.title }).from(items).where(eq(items.eventId, eventId));
+    const seen = new Set(existing.map((e) => e.title.trim().toLowerCase()));
+    const members = await tx.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.eventId, eventId));
+
+    const result: ImportResult = { added: 0, duplicates: 0, invalid: 0 };
+    for (const r of parsed.rows) {
+      if (r.problems.length) { result.invalid++; continue; }
+      const key = r.title.toLowerCase();
+      if (skipDuplicates && seen.has(key)) { result.duplicates++; continue; }
+      seen.add(key);
+      const [item] = await tx
+        .insert(items)
+        .values({ eventId, title: r.title, type: r.type, mode: r.mode, quantityTotal: r.mode === "quantity" ? r.quantity : null, notes: r.notes || null })
+        .returning();
+      if (r.mode === "per_person") await tx.insert(claims).values(members.map((m) => ({ itemId: item.id, userId: m.userId })));
+      await tx.insert(activity).values({
+        eventId, actorId, entity: "item", entityId: item.id, action: "added",
+        after: { title: r.title, type: r.type, mode: r.mode, quantityTotal: item.quantityTotal },
+      });
+      result.added++;
+    }
+    return result;
+  });
+}

@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { DomainError } from "@/lib/domain";
 import * as it from "@/lib/items";
 
-export type ActionResult = { error?: string };
+export type ActionResult = { error?: string; notice?: string };
 type Db = Awaited<ReturnType<typeof getDb>>;
 
 /**
@@ -92,4 +92,20 @@ export async function updateItemAction(a: {
 
 export async function deleteItemAction(a: { eventId: string; itemId: string }) {
   return run(a.eventId, (uid, db) => it.deleteItem(db, uid, String(a.itemId)));
+}
+
+export async function importCsvAction(a: { eventId: string; text: string; skipDuplicates?: boolean }): Promise<ActionResult> {
+  const id = String(a.eventId ?? "");
+  const user = await requireUser(`/events/${id}`);
+  try {
+    const r = await it.importItems(await getDb(), user.id, id, String(a.text ?? ""), a.skipDuplicates !== false);
+    revalidatePath(`/events/${id}`);
+    const parts = [`Added ${r.added} item${r.added === 1 ? "" : "s"}`];
+    if (r.duplicates) parts.push(`${r.duplicates} duplicate${r.duplicates === 1 ? "" : "s"} skipped`);
+    if (r.invalid) parts.push(`${r.invalid} with problems skipped`);
+    return { notice: parts.join(", ") };
+  } catch (e) {
+    if (e instanceof DomainError) return { error: e.message };
+    throw e;
+  }
 }

@@ -186,3 +186,28 @@ test("edit: quantity rules", async () => {
   assert.equal(only.quantity, 1);
   assert.equal((await db.select().from(items).where(eq(items.id, jug.id)))[0].quantityTotal, null);
 });
+
+test("importItems: adds valid rows, skips problems and duplicates, creates claims for everyone, logs each", async () => {
+  const { db, owner, ev } = await setup();
+  const csv = "title;kind;who;amount\nTent;bring;everyone;\nTENT;bring;one;\nWater;bring;split;12\n;bring;one;\nBad;wizard;one;\nBook;task;one;\n";
+  const r = await it.importItems(db, owner.id, ev.id, csv);
+  assert.deepEqual(r, { added: 3, duplicates: 1, invalid: 2 });
+  const rows = await it.itemsWithClaims(db, ev.id);
+  assert.deepEqual(rows.map((x) => x.item.title).sort(), ["Book", "Tent", "Water"]);
+  const tent = rows.find((x) => x.item.title === "Tent")!;
+  assert.equal(tent.item.mode, "per_person");
+  assert.equal(tent.claims.length, 2); // owner + bob
+  assert.equal(rows.find((x) => x.item.title === "Water")!.item.quantityTotal, 12);
+  const logged = await db.select().from(activity).where(eq(activity.eventId, ev.id));
+  assert.equal(logged.filter((a) => a.action === "added").length, 3);
+  assert.deepEqual(await it.importItems(db, owner.id, ev.id, csv), { added: 0, duplicates: 4, invalid: 2 });
+  assert.equal((await it.importItems(db, owner.id, ev.id, "Tent", false)).added, 1);
+});
+
+test("importItems: non-members cannot import; empty, oversized and huge input is rejected", async () => {
+  const { db, owner, outsider, ev } = await setup();
+  await assert.rejects(it.importItems(db, outsider.id, ev.id, "Tent"), /not part/);
+  await assert.rejects(it.importItems(db, owner.id, ev.id, "  \n "), /No items/);
+  await assert.rejects(it.importItems(db, owner.id, ev.id, "x".repeat(200_001)), /too big/);
+  await assert.rejects(it.importItems(db, owner.id, ev.id, Array.from({ length: 201 }, (_, i) => "i" + i).join("\n")), /Too many/);
+});

@@ -8,6 +8,8 @@ See [DESIGN.md](DESIGN.md) for the model and scope.
 take, release, reassign, done, "My stuff" and "Unclaimed" views, progress bar, camping template and the
 activity log are done. Pages update by themselves every few seconds, and a "Who did what" feed, row tags and per-item history show who changed what. Next: notifications, costs.
 
+- Lists can be pasted or uploaded as CSV and exported again (see DESIGN.md, "CSV import / export").
+
 ## Run locally
 
 ```bash
