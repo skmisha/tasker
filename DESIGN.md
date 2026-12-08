@@ -20,7 +20,7 @@ Collaborative preparation for events (camping, trips, BBQ) with friends. Target:
 - **Claim**: id, item_id, user_id, quantity, status (todo | done)
 - **Activity** (append-only): id, event_id, actor_id, at, entity, entity_id, action, before (json), after (json)
 
-Tasks and shopping items are one entity (`type`), not two models.
+Tasks and things to bring are one entity (`type`: `task` | `buy`), not two models. The stored value `buy` is shown as "Bring" in the UI.
 
 ### Item modes
 | Mode | Example | Behavior |
@@ -57,3 +57,8 @@ Not in v1: notifications, costs/settlement, comments, per-item permissions, real
 
 ## Design assets
 Generated with Higgsfield (Recraft V4.1 vector). Candidate app icons are in `design/icons/` (`tent-1..4.svg`). Palette: forest green + sunset orange, flat, rounded. Pick one before use.
+
+## Live updates
+Open event pages poll `GET /api/events/:id/version` every 5 s (only while the tab is visible). It returns a fingerprint
+(activity row count + newest timestamp, members only) and the page calls `router.refresh()` when it changes.
+No websockets: Vercel functions are short-lived.

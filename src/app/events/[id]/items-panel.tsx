@@ -80,7 +80,7 @@ export function ItemsPanel(props: { eventId: string; meId: string; isOwner: bool
   return (
     <section className="card stack items-panel" id="items" aria-busy={pending}>
       <div className="panel-head">
-        <h2>To do and to buy</h2>
+        <h2>To do and to bring</h2>
         <span className="muted">{done} of {rows.length} done</span>
       </div>
       <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progress">
@@ -181,14 +181,14 @@ function QuickAdd({ eventId, run }: { eventId: string; run: Run }) {
         {more ? "Fewer options" : "Options"}
         <span className="muted">
           {" "}
-          · {type === "buy" ? "Buy" : "Task"} · {mode === "single" ? "one person" : mode === "per_person" ? "everyone" : "split"}
+          · {type === "buy" ? "Bring" : "Task"} · {mode === "single" ? "one person" : mode === "per_person" ? "everyone" : "split"}
         </span>
       </button>
       {more && (
         <div className="row qa-more">
           <div className="field">
             <span>Kind</span>
-            <Select name="type" ariaLabel="Kind" defaultValue="buy" onChange={setType} options={[{ value: "buy", label: "Buy / bring" }, { value: "task", label: "Task" }]} />
+            <Select name="type" ariaLabel="Kind" defaultValue="buy" onChange={setType} options={[{ value: "buy", label: "Bring" }, { value: "task", label: "Task" }]} />
           </div>
           <div className="field">
             <span>Who</span>
@@ -243,7 +243,7 @@ function ItemRow({ row, eventId, meId, isOwner, members, run }: { row: PRow; eve
   else if (item.mode === "quantity") who = `${covered} of ${item.quantityTotal} covered${claims.length ? " · " + claims.map((c) => `${name(c.userId)} ×${c.quantity}`).join(", ") : ""}`;
   else who = claims.length ? name(claims[0].userId) : "";
 
-  const sub = [item.type === "buy" ? "Buy" : "Task", who, item.notes].filter(Boolean).join(" · ");
+  const sub = [item.type === "buy" ? "Bring" : "Task", who, item.notes].filter(Boolean).join(" · ");
 
   const toggleDone = () =>
     run(async () => {
@@ -396,7 +396,7 @@ function EditForm({ item, claimsCount, covered, onSave, onCancel }: { item: PIte
       <div className="row">
         <div className="field">
           <span>Kind</span>
-          <Select name="type" ariaLabel="Kind" defaultValue={item.type} onChange={setType} options={[{ value: "buy", label: "Buy / bring" }, { value: "task", label: "Task" }]} />
+          <Select name="type" ariaLabel="Kind" defaultValue={item.type} onChange={setType} options={[{ value: "buy", label: "Bring" }, { value: "task", label: "Task" }]} />
         </div>
         <div className="field">
           <span>Who</span>

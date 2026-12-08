@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from "node:crypto";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, max } from "drizzle-orm";
 import { hash, verify } from "@node-rs/argon2";
 import type { DB } from "@/db";
 import { activity, claims, events, items, memberships, sessions, users } from "@/db/schema";
@@ -189,4 +189,19 @@ export async function eventsForUser(db: DB, userId: string) {
     .from(memberships)
     .innerJoin(events, eq(events.id, memberships.eventId))
     .where(eq(memberships.userId, userId));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (v: string) => UUID.test(v);
+
+/**
+ * Changes whenever anything in the event changes: every change appends an activity row,
+ * so (row count, newest timestamp) is a cheap fingerprint for "should the page refresh?".
+ */
+export async function eventVersion(db: DB, eventId: string) {
+  const [r] = await db
+    .select({ n: count(), last: max(activity.at) })
+    .from(activity)
+    .where(eq(activity.eventId, eventId));
+  return `${r.n}:${r.last ? new Date(r.last).getTime() : 0}`;
 }

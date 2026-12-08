@@ -3,15 +3,17 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { activity, events, memberships, users } from "@/db/schema";
 import { appOrigin, requireUser } from "@/lib/auth";
-import { getMembership } from "@/lib/domain";
+import { eventVersion, getMembership, isUuid } from "@/lib/domain";
 import { itemsWithClaims } from "@/lib/items";
 import { regenerateInviteAction } from "../../actions";
+import { AutoRefresh } from "../../auto-refresh";
 import { InviteBar } from "../../invite-bar";
 import { ItemsPanel, type PRow } from "./items-panel";
 import { CopyButton } from "../../copy-button";
 
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const user = await requireUser(`/events/${id}`);
   const db = await getDb();
   const me = await getMembership(db, user.id, id);
@@ -24,6 +26,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.eventId, id));
   const rows = await itemsWithClaims(db, id);
+  const version = await eventVersion(db, id);
   const feed = await db
     .select({ at: activity.at, action: activity.action, entity: activity.entity, who: users.username })
     .from(activity)
@@ -53,6 +56,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <h1>{event.name}</h1>
         <p className="muted">{[event.date?.toISOString().slice(0, 10), event.location].filter(Boolean).join(" · ")}</p>
       </div>
+      <AutoRefresh eventId={id} version={version} />
       <InviteBar link={inviteUrl} people={members.length} />
       <div className="event-grid">
         <div className="col-main">
