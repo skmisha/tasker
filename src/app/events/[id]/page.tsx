@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { activity, events, memberships, users } from "@/db/schema";
 import { appOrigin, requireUser } from "@/lib/auth";
 import { eventVersion, getMembership, isUuid, touchPresence, whoIsHere } from "@/lib/domain";
+import { nameFor } from "@/lib/names";
 import { itemsWithClaims } from "@/lib/items";
 import { regenerateInviteAction } from "../../actions";
 import { buildFeed } from "@/lib/activity-text";
@@ -24,7 +25,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
   const [event] = await db.select().from(events).where(eq(events.id, id));
   const members = await db
-    .select({ userId: users.id, username: users.username, role: memberships.role })
+    .select({ userId: users.id, username: users.username, displayName: users.displayName, role: memberships.role })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.eventId, id));
@@ -41,22 +42,23 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       before: activity.before,
       after: activity.after,
       actorEmail: users.username,
+      actorDisplay: users.displayName,
     })
     .from(activity)
     .leftJoin(users, eq(users.id, activity.actorId))
     .where(eq(activity.eventId, id))
     .orderBy(desc(activity.at), desc(activity.id))
     .limit(200);
-  const emails = new Map<string, string>(members.map((m) => [m.userId, m.username]));
-  for (const f of feedRows) if (f.actorId && f.actorEmail) emails.set(f.actorId, f.actorEmail);
+  const names = new Map<string, string>(members.map((m) => [m.userId, nameFor(m)]));
+  for (const f of feedRows) if (f.actorId && f.actorEmail && !names.has(f.actorId)) names.set(f.actorId, nameFor({ displayName: f.actorDisplay, username: f.actorEmail }));
   const feed = buildFeed(feedRows, {
     meId: user.id,
-    nameOf: (uid) => (emails.get(uid) ?? "someone").split("@")[0],
+    nameOf: (uid) => names.get(uid) ?? "someone",
   });
   const now = new Date().toISOString();
   await touchPresence(db, id, user.id);
   const here = await whoIsHere(db, id);
-  const peopleProps = members.map((m) => ({ userId: m.userId, email: m.username, role: m.role }));
+  const peopleProps = members.map((m) => ({ userId: m.userId, name: nameFor(m), role: m.role }));
 
   const origin = await appOrigin();
   const inviteUrl = `${origin}/join/${event.inviteToken}`;
@@ -88,7 +90,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         eventId={id}
         meId={user.id}
         isOwner={me.role === "owner"}
-        members={members.map((m) => ({ userId: m.userId, email: m.username }))}
+        members={members.map((m) => ({ userId: m.userId, name: nameFor(m) }))}
         rows={panelRows}
         feed={feed}
         now={now}

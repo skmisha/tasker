@@ -21,12 +21,17 @@ export const claimStatus = pgEnum("claim_status", ["todo", "done"]);
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   username: text("username").notNull().unique(),
+  // What friends see ("Misha"). Asked on first login; the email stays private to the account.
+  displayName: text("display_name"),
   passwordHash: text("password_hash").notNull(),
   role: globalRole("role").notNull().default("user"),
   // Telegram notifications: chat id once linked; a short-lived hashed token while linking.
   telegramChatId: text("telegram_chat_id"),
   telegramLinkHash: text("telegram_link_hash"),
   telegramLinkExpires: timestamp("telegram_link_expires", { withTimezone: true }),
+  // Password reset: one-time code (only its hash is stored), delivered over Telegram.
+  passwordResetHash: text("password_reset_hash"),
+  passwordResetExpires: timestamp("password_reset_expires", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -1,6 +1,8 @@
 import { getDb } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { telegramEnabled, telegramStatus } from "@/lib/notify";
+import { NAME_MAX, nameFor } from "@/lib/names";
+import { NameForm } from "../name-form";
 import { TelegramCard } from "./telegram-card";
 
 export const metadata = { title: "Settings · Tasker" };
@@ -17,7 +19,8 @@ export default async function Settings() {
 
       <section className="card stack">
         <h2>Account</h2>
-        <p className="muted">Signed in as <strong>{user.username}</strong></p>
+        <p className="muted">Signed in as <strong>{user.username}</strong>. Friends see you as <strong>{nameFor(user)}</strong>.</p>
+        <NameForm max={NAME_MAX} initial={nameFor(user)} submitLabel="Save name" />
       </section>
 
       <section className="card stack" id="telegram">

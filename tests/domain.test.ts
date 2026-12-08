@@ -91,3 +91,47 @@ test("presence: touched viewers are 'here', stale ones are not, and it is per ev
   await db.update(presence).set({ seenAt: new Date(Date.now() - 60_000) }).where(and(eq(presence.eventId, e1.id), eq(presence.userId, b.id)));
   assert.deepEqual(await whoIsHere(db, e1.id), [a.id]);
 });
+
+test("display names: cleaned, limited, fall back to the email's first part", async () => {
+  const { nameFor, cleanName } = await import("@/lib/names");
+  assert.equal(cleanName("  Misha   K  "), "Misha K");
+  assert.equal(cleanName("<b>Bob</b>"), "bBob/b"); // angle brackets are dropped
+  assert.equal(cleanName(""), null);
+  assert.equal(cleanName("   "), null);
+  assert.equal(cleanName("x".repeat(31)), null);
+  assert.equal(cleanName("Анна 🏕"), "Анна 🏕");
+  assert.equal(nameFor({ displayName: null, username: "mike@example.com" }), "mike");
+  assert.equal(nameFor({ displayName: " Mike ", username: "mike@example.com" }), "Mike");
+  const db = await getDb();
+  const u = await d.signup(db, `n${Math.random().toString(36).slice(2, 8)}@example.com`, "password-1");
+  await assert.rejects(d.setDisplayName(db, u.id, "  "), /Name/);
+  assert.equal(await d.setDisplayName(db, u.id, "  Misha "), "Misha");
+});
+
+test("password reset: needs Telegram, one use, expires, signs out everywhere, same code cannot be guessed", async () => {
+  const db = await getDb();
+  const n = await import("@/lib/notify");
+  const email = `r${Math.random().toString(36).slice(2, 8)}@example.com`;
+  const u = await d.signup(db, email, "old-password-1");
+  const session = await d.createSession(db, u.id);
+  assert.equal(await d.startPasswordReset(db, email), null, "no Telegram = no reset");
+  assert.equal(await d.startPasswordReset(db, "nobody@example.com"), null, "unknown email = same null");
+  const t = await n.startTelegramLink(db, u.id);
+  await n.completeTelegramLink(db, t, "5551");
+
+  const r = await d.startPasswordReset(db, email.toUpperCase());
+  assert.ok(r && r.chatId === "5551" && r.token.length >= 20);
+  assert.equal(await d.resetTokenValid(db, r.token), true);
+  assert.equal(await d.resetTokenValid(db, "x".repeat(32)), false);
+  await assert.rejects(d.completePasswordReset(db, r.token, "short"), /8 characters/);
+  await d.completePasswordReset(db, r.token, "brand-new-pass");
+  await assert.rejects(d.checkLogin(db, email, "old-password-1"), /Wrong/);
+  assert.equal((await d.checkLogin(db, email, "brand-new-pass")).id, u.id);
+  assert.equal(await d.userForSession(db, session.token), null, "old sessions are gone");
+  await assert.rejects(d.completePasswordReset(db, r.token, "another-pass-1"), /expired or was already used/);
+
+  const r2 = await d.startPasswordReset(db, email);
+  const { users } = await import("@/db/schema");
+  await db.update(users).set({ passwordResetExpires: new Date(Date.now() - 1000) }).where(eq(users.id, u.id));
+  await assert.rejects(d.completePasswordReset(db, r2!.token, "another-pass-1"), /expired/);
+});

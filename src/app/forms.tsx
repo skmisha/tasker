@@ -14,7 +14,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next: strin
       <input type="hidden" name="next" value={next} />
       <label>
         Email
-        <input name="username" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required />
+        <input name="username" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} defaultValue={state?.username} required />
       </label>
       <label>
         Password

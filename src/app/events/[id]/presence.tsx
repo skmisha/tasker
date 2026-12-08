@@ -21,15 +21,14 @@ function useHere(initial: string[]) {
   );
 }
 
-type Member = { userId: string; email: string; role: string };
-const short = (email: string) => email.split("@")[0];
+type Member = { userId: string; name: string; role: string };
 
 /** "bob and carol are looking at this now", hidden when you are alone. */
 export function HereBar({ members, meId, initial }: { members: Member[]; meId: string; initial: string[] }) {
   const here = useHere(initial);
   const others = members.filter((m) => m.userId !== meId && here.includes(m.userId));
   if (!others.length) return null;
-  const names = others.map((m) => short(m.email));
+  const names = others.map((m) => m.name);
   const text = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return (
     <p className="here-bar" role="status">
@@ -48,7 +47,7 @@ export function PeopleList({ members, meId, initial }: { members: Member[]; meId
         return (
           <li key={m.userId}>
             <span className={`here-dot${on ? " on" : ""}`} role="img" aria-label={on ? "here now" : "not here"} />
-            <span className="p-name">{m.email}{m.userId === meId ? " (you)" : ""}</span> <span className="pill">{m.role}</span>
+            <span className="p-name">{m.name}{m.userId === meId ? " (you)" : ""}</span> <span className="pill">{m.role}</span>
           </li>
         );
       })}

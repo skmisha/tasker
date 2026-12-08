@@ -102,3 +102,18 @@ The 5 s check that keeps the page fresh doubles as a heartbeat (`presence` table
 the member ids seen in the last 20 s; the page shows a green banner ("bob is here now") and a dot next to each person in People.
 A hidden tab or a closed page stops checking and drops off within ~25 s. Presence updates never re-render the server page,
 so typing and open menus are not disturbed. Members only.
+
+## Names
+Everyone is shown by a display name, never by email. On the first visit after signup or login, any page sends the person to `/welcome`
+("What should we call you?") and then back to where they were going. The name can be changed in Settings. Until it is set, the part of the
+email before `@` is used as a fallback (existing accounts). 1-30 characters; the email stays private to the account.
+
+## Forgot password
+There is no email service, so the reset link is delivered over Telegram: `/forgot` takes an email and, if that account has Telegram
+connected, the bot sends a one-time link (`/reset/<code>`, 30 min, only its hash is stored). The form answers the same for known and unknown
+emails and for accounts without Telegram. Opening the link changes nothing; submitting a new password burns the code, signs the account out
+everywhere and logs in. People without Telegram connected need the site owner to reset the password. Adding email later means sending the same
+link through a mail provider (needs a domain).
+
+## Testing Telegram
+`TELEGRAM_API_BASE` (default `https://api.telegram.org`) lets tests point the bot at a fake server.

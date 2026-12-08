@@ -22,12 +22,11 @@ export type PItem = { id: string; title: string; type: "task" | "buy"; mode: "si
 export type PClaim = { id: string; userId: string; quantity: number; status: "todo" | "done" };
 export type PStatus = "unclaimed" | "partial" | "claimed" | "done";
 export type PRow = { item: PItem; claims: PClaim[]; status: PStatus };
-export type PMember = { userId: string; email: string };
+export type PMember = { userId: string; name: string };
 
 type Run = (fn: () => Promise<ActionResult | void>, after?: (r: ActionResult) => void) => void;
 type View = "all" | "mine" | "open";
 
-const short = (email: string) => email.split("@")[0];
 
 function Icon({ d, size = 20 }: { d: string; size?: number }) {
   return (
@@ -246,7 +245,7 @@ function ItemRow({ row, eventId, meId, isOwner, members, run, history, now }: { 
   const last = history[0];
   const recentByOther = last && !last.mine && last.kind !== "item/added" && new Date(now).getTime() - new Date(last.at).getTime() < 10 * 60_000 ? last : null;
   const [qty, setQty] = useState(1);
-  const name = (id: string) => (id === meId ? "You" : short(members.find((m) => m.userId === id)?.email ?? "someone"));
+  const name = (id: string) => (id === meId ? "You" : (members.find((m) => m.userId === id)?.name ?? "someone"));
 
   const mine = claims.find((c) => c.userId === meId);
   const covered = claims.reduce((n, c) => n + c.quantity, 0);
@@ -298,7 +297,7 @@ function ItemRow({ row, eventId, meId, isOwner, members, run, history, now }: { 
   ) : status === "done" ? (
     <span className="check on static" aria-label="Done"><Icon d={CHECK} size={18} /></span>
   ) : claims.length ? (
-    <span className="avatar" aria-hidden="true">{short(members.find((m) => m.userId === claims[0].userId)?.email ?? "?").slice(0, 1).toUpperCase()}</span>
+    <span className="avatar" aria-hidden="true">{(members.find((m) => m.userId === claims[0].userId)?.name ?? "?").slice(0, 1).toUpperCase()}</span>
   ) : (
     <span className="check dashed" aria-label="Unclaimed" />
   );
@@ -360,7 +359,7 @@ function ItemRow({ row, eventId, meId, isOwner, members, run, history, now }: { 
                               .filter((m) => m.userId !== c.userId)
                               .map((m) => (
                                 <DM.Item key={m.userId} className="sel-item" onSelect={() => run(() => reassignAction({ eventId, claimId: c.id, toUserId: m.userId }))}>
-                                  {m.userId === meId ? "Me" : m.email}
+                                  {m.userId === meId ? "Me" : m.name}
                                 </DM.Item>
                               ))}
                           </DM.SubContent>

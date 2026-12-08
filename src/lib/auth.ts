@@ -14,6 +14,8 @@ export async function currentUser() {
 export async function requireUser(next?: string) {
   const user = await currentUser();
   if (!user) redirect(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
+  // First time in: ask what friends should call them, then come back to where they were going.
+  if (!user.displayName) redirect(`/welcome?next=${encodeURIComponent(next ?? "/")}`);
   return user;
 }
 

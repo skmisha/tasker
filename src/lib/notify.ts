@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { DB } from "@/db";
 import { activity, claims, events, memberships, users } from "@/db/schema";
 import { buildFeed, type RawActivity } from "./activity-text";
+import { nameFor } from "./names";
 
 /* ------------------------------------------------------------------ who gets told what */
 
@@ -69,7 +70,8 @@ export const sendTelegram: Send = async (chatId, text) => {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return { ok: false };
   try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const base = process.env.TELEGRAM_API_BASE || "https://api.telegram.org"; // overridable so tests can use a fake Telegram
+    const res = await fetch(`${base}/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
@@ -95,14 +97,14 @@ export async function dispatchNotifications(db: DB, eventId: string, origin: str
   const [ev] = await db.select({ name: events.name, ownerId: events.ownerId }).from(events).where(eq(events.id, eventId));
   if (!ev) return 0;
   const members = await db
-    .select({ userId: users.id, username: users.username, chatId: users.telegramChatId })
+    .select({ userId: users.id, username: users.username, displayName: users.displayName, chatId: users.telegramChatId })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.eventId, eventId));
-  const names = new Map(members.map((m) => [m.userId, m.username.split("@")[0]]));
+  const names = new Map(members.map((m) => [m.userId, nameFor(m)]));
   // Actors and holders may have left the event; names still resolve from the users table.
   const missing = [...new Set(rows.map((r) => r.actorId).filter((x): x is string => !!x && !names.has(x)))];
-  if (missing.length) for (const u of await db.select({ id: users.id, username: users.username }).from(users).where(inArray(users.id, missing))) names.set(u.id, u.username.split("@")[0]);
+  if (missing.length) for (const u of await db.select({ id: users.id, username: users.username, displayName: users.displayName }).from(users).where(inArray(users.id, missing))) names.set(u.id, nameFor(u));
 
   const itemIds = [...new Set(rows.filter((r) => r.entity === "item" && r.action === "updated" && r.entityId).map((r) => r.entityId!))];
   const holders = new Map<string, string[]>();

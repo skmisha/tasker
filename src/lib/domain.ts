@@ -2,6 +2,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { and, count, eq, max, sql } from "drizzle-orm";
 import { hash, verify } from "@node-rs/argon2";
 import type { DB } from "@/db";
+import { cleanName, NAME_MAX } from "./names";
 import { activity, claims, events, items, memberships, presence, sessions, users } from "@/db/schema";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -223,4 +224,54 @@ export async function whoIsHere(db: DB, eventId: string) {
     .from(presence)
     .where(and(eq(presence.eventId, eventId), sql`${presence.seenAt} > now() - make_interval(secs => ${PRESENCE_WINDOW_MS / 1000})`));
   return rows.map((r) => r.userId).sort();
+}
+
+export async function setDisplayName(db: DB, userId: string, raw: string) {
+  const name = cleanName(raw);
+  if (!name) throw new DomainError(`Name: 1-${NAME_MAX} characters`);
+  await db.update(users).set({ displayName: name }).where(eq(users.id, userId));
+  return name;
+}
+
+// ---- password reset (delivered over Telegram: there is no email service) ----
+
+const RESET_MINUTES = 30;
+
+/**
+ * Creates a one-time reset code for the account, but only when it has a Telegram chat to deliver it to.
+ * Returns null otherwise; callers must answer the same way either way so the form cannot be used to
+ * find out which emails have accounts.
+ */
+export async function startPasswordReset(db: DB, email: string) {
+  const [u] = await db.select().from(users).where(eq(users.username, normalizeLogin(email)));
+  if (!u?.telegramChatId) return null;
+  const token = randomBytes(24).toString("base64url");
+  await db
+    .update(users)
+    .set({ passwordResetHash: sha256(token), passwordResetExpires: new Date(Date.now() + RESET_MINUTES * 60_000) })
+    .where(eq(users.id, u.id));
+  return { token, chatId: u.telegramChatId };
+}
+
+async function userForResetToken(db: DB, token: string) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  const [u] = await db.select().from(users).where(eq(users.passwordResetHash, sha256(token)));
+  return u && u.passwordResetExpires && u.passwordResetExpires.getTime() > Date.now() ? u : null;
+}
+
+export async function resetTokenValid(db: DB, token: string) {
+  return Boolean(await userForResetToken(db, token));
+}
+
+/** Sets the new password, burns the code and signs the account out everywhere (a stolen session must not survive a reset). */
+export async function completePasswordReset(db: DB, token: string, password: string) {
+  if (password.length < 8) throw new DomainError("Password must be at least 8 characters");
+  const u = await userForResetToken(db, token);
+  if (!u) throw new DomainError("This reset link has expired or was already used. Ask for a new one.");
+  const passwordHash = await hash(password);
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ passwordHash, passwordResetHash: null, passwordResetExpires: null }).where(eq(users.id, u.id));
+    await tx.delete(sessions).where(eq(sessions.userId, u.id));
+  });
+  return u;
 }

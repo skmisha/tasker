@@ -22,9 +22,9 @@ main.narrow, .narrow { max-width: 440px; }
 /* ---------- header ---------- */
 header.top { padding-left: max(16px, calc((100vw - 1120px) / 2 + 16px)) !important; padding-right: max(16px, calc((100vw - 1120px) / 2 + 16px)) !important; display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
 header.top img { width: 32px; height: 32px; flex: none; }
-header.top a.brand { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--green); text-decoration: none; margin-right: auto; font-size: 1.1rem; }
+header.top a.brand { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; color: var(--green); text-decoration: none; margin-right: auto; font-size: 1.15rem; white-space: nowrap; flex: none; }
 header.top form { display: flex; align-items: center; gap: 6px; min-width: 0; }
-header.top .who { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
+header.top .who { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
 
 /* ---------- basics ---------- */
 .card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 12px 0; }
@@ -244,3 +244,7 @@ ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 
 ol.steps li.done::before { content: "✓"; background: var(--green); color: #fff; }
 ul.bullets { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .settings code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .9em; overflow-wrap: anywhere; }
+
+.icon-only { background: none; color: var(--green); width: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.icon-only:hover:not(:disabled) { background: #eef5ef; }
+.welcome { max-width: 480px; margin: 24px auto; }
