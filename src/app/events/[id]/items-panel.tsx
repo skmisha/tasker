@@ -259,10 +259,12 @@ function ItemRow({ row, eventId, meId, isOwner, members, run }: { row: PRow; eve
       <li className="row-item editing">
         <EditForm
           item={item}
+          claimsCount={claims.length}
+          covered={covered}
           onCancel={() => setEditing(false)}
-          onSave={(title, notes) => {
+          onSave={(v) => {
             setEditing(false);
-            run(() => updateItemAction({ eventId, itemId: item.id, title, notes }));
+            run(() => updateItemAction({ eventId, itemId: item.id, ...v }));
           }}
         />
       </li>
@@ -366,21 +368,68 @@ function ItemRow({ row, eventId, meId, isOwner, members, run }: { row: PRow; eve
   );
 }
 
-function EditForm({ item, onSave, onCancel }: { item: PItem; onSave: (title: string, notes: string) => void; onCancel: () => void }) {
+type EditValues = { title: string; notes: string; type: string; mode: string; quantity: string };
+
+function EditForm({ item, claimsCount, covered, onSave, onCancel }: { item: PItem; claimsCount: number; covered: number; onSave: (v: EditValues) => void; onCancel: () => void }) {
   const [title, setTitle] = useState(item.title);
   const [notes, setNotes] = useState(item.notes ?? "");
+  const [type, setType] = useState<string>(item.type);
+  const [mode, setMode] = useState<string>(item.mode);
+  const [qty, setQty] = useState(String(item.quantityTotal ?? Math.max(covered, 1)));
+
+  const clearing = mode === "single" && item.mode !== "single" && claimsCount > 1;
+
   return (
     <form
       className="stack edit-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (title.trim()) onSave(title, notes);
+        if (!title.trim()) return;
+        if (clearing && !window.confirm(`Switching to “one person” removes the ${claimsCount} current assignments, so someone can take it again. Continue?`)) return;
+        onSave({ title, notes, type, mode, quantity: qty });
       }}
     >
       <label>
         Title
         <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} autoFocus />
       </label>
+      <div className="row">
+        <div className="field">
+          <span>Kind</span>
+          <Select name="type" ariaLabel="Kind" defaultValue={item.type} onChange={setType} options={[{ value: "buy", label: "Buy / bring" }, { value: "task", label: "Task" }]} />
+        </div>
+        <div className="field">
+          <span>Who</span>
+          <Select
+            name="mode"
+            ariaLabel="Who does it"
+            defaultValue={item.mode}
+            onChange={setMode}
+            options={[
+              { value: "single", label: "One person" },
+              { value: "per_person", label: "Everyone brings their own" },
+              { value: "quantity", label: "Split an amount" },
+            ]}
+          />
+        </div>
+        {mode === "quantity" && (
+          <label>
+            Amount{covered > 0 ? ` (at least ${covered})` : ""}
+            <input type="number" inputMode="numeric" min={Math.max(covered, 1)} required value={qty} onChange={(e) => setQty(e.target.value)} />
+          </label>
+        )}
+      </div>
+      {mode !== item.mode && (
+        <p className="hint" role="note">
+          {mode === "single"
+            ? clearing
+              ? `The ${claimsCount} current assignments will be removed.`
+              : "It will be one shared item."
+            : mode === "per_person"
+              ? "Everyone in the event gets their own line to tick off."
+              : "People can each take part of the amount."}
+        </p>
+      )}
       <label>
         Note
         <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={200} />

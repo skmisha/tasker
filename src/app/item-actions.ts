@@ -69,8 +69,25 @@ export async function doneAction(a: { eventId: string; claimId: string; done: bo
   return run(a.eventId, (uid, db) => it.setClaimDone(db, uid, String(a.claimId), a.done === true));
 }
 
-export async function updateItemAction(a: { eventId: string; itemId: string; title: string; notes: string }) {
-  return run(a.eventId, (uid, db) => it.updateItem(db, uid, String(a.itemId), { title: String(a.title ?? ""), notes: String(a.notes ?? "") }));
+export async function updateItemAction(a: {
+  eventId: string;
+  itemId: string;
+  title: string;
+  notes: string;
+  type: string;
+  mode: string;
+  quantity?: number | string | null;
+}) {
+  return run(a.eventId, (uid, db) => {
+    if (!["single", "per_person", "quantity"].includes(a.mode)) throw new DomainError("Pick how it is shared");
+    return it.updateItem(db, uid, String(a.itemId), {
+      title: String(a.title ?? ""),
+      notes: String(a.notes ?? ""),
+      type: a.type === "task" ? "task" : "buy",
+      mode: a.mode as it.ItemMode,
+      quantityTotal: Number(a.quantity) || null,
+    });
+  });
 }
 
 export async function deleteItemAction(a: { eventId: string; itemId: string }) {

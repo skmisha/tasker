@@ -6,7 +6,7 @@ process.env.DATABASE_MEMORY = "1";
 delete process.env.DATABASE_URL;
 
 import { getDb } from "@/db";
-import { activity, claims } from "@/db/schema";
+import { activity, claims, items } from "@/db/schema";
 import * as d from "@/lib/domain";
 import * as it from "@/lib/items";
 
@@ -116,4 +116,73 @@ test("camping template", async () => {
   const perPerson = all.filter((r) => r.item.mode === "per_person");
   assert.ok(perPerson.length >= 4);
   assert.ok(perPerson.every((r) => r.claims.some((c) => c.userId === bob.id)));
+});
+
+test("edit: change kind, notes, title freely", async () => {
+  const { db, owner, bob, ev } = await setup();
+  const item = await it.addItem(db, owner.id, ev.id, { title: "Wood", type: "buy" });
+  const u = await it.updateItem(db, bob.id, item.id, { title: "Firewood", notes: "dry", type: "task" });
+  assert.deepEqual([u.title, u.notes, u.type, u.mode], ["Firewood", "dry", "task", "single"]);
+  await assert.rejects(it.updateItem(db, bob.id, item.id, { title: "" }), /required/);
+});
+
+test("edit: everyone -> one person clears 2+ assignments, keeps a lone one", async () => {
+  const { db, owner, bob, ev } = await setup();
+  const tent = await it.addItem(db, owner.id, ev.id, { title: "Tent", mode: "per_person" });
+  assert.equal((await db.select().from(claims).where(eq(claims.itemId, tent.id))).length, 2);
+  const u = await it.updateItem(db, owner.id, tent.id, { mode: "single" });
+  assert.equal(u.mode, "single");
+  assert.equal((await db.select().from(claims).where(eq(claims.itemId, tent.id))).length, 0);
+  const acts = await db.select().from(activity).where(eq(activity.eventId, ev.id));
+  assert.ok(acts.some((a) => a.action === "assignments cleared"));
+  // now anyone can take it again
+  await it.takeItem(db, bob.id, tent.id);
+  // one claim survives a switch back and forth
+  const stove = await it.addItem(db, owner.id, ev.id, { title: "Stove" });
+  await it.takeItem(db, bob.id, stove.id);
+  await it.updateItem(db, owner.id, stove.id, { mode: "single", type: "task" });
+  assert.equal((await db.select().from(claims).where(eq(claims.itemId, stove.id))).length, 1);
+});
+
+test("edit: one person -> everyone adds a claim for every member, keeps the holder's", async () => {
+  const { db, owner, bob, ev } = await setup();
+  const mat = await it.addItem(db, owner.id, ev.id, { title: "Mat" });
+  const c = await it.takeItem(db, bob.id, mat.id);
+  await it.setClaimDone(db, bob.id, c.id, true);
+  await it.updateItem(db, owner.id, mat.id, { mode: "per_person" });
+  const cs = await db.select().from(claims).where(eq(claims.itemId, mat.id));
+  assert.equal(cs.length, 2);
+  assert.equal(cs.find((x) => x.userId === bob.id)!.status, "done"); // kept as it was
+  assert.equal(cs.find((x) => x.userId === owner.id)!.status, "todo");
+  // reassign is disabled for per-person items
+  await assert.rejects(it.reassignClaim(db, owner.id, cs[0].id, bob.id), /their own/);
+});
+
+test("edit: quantity rules", async () => {
+  const { db, owner, bob, ev } = await setup();
+  const water = await it.addItem(db, owner.id, ev.id, { title: "Water", mode: "quantity", quantityTotal: 10 });
+  await it.takeItem(db, owner.id, water.id, 4);
+  await it.takeItem(db, bob.id, water.id, 3);
+  await assert.rejects(it.updateItem(db, owner.id, water.id, { quantityTotal: 6 }), /lower than the 7/);
+  assert.equal((await it.updateItem(db, owner.id, water.id, { quantityTotal: 7 })).quantityTotal, 7);
+  assert.equal((await it.itemsWithClaims(db, ev.id)).find((r) => r.item.id === water.id)!.status, "claimed");
+  await assert.rejects(it.updateItem(db, owner.id, water.id, { mode: "quantity", quantityTotal: 0 }), /at least 1/);
+
+  // single -> quantity needs an amount; keeps the holder
+  const pot = await it.addItem(db, owner.id, ev.id, { title: "Pot" });
+  await it.takeItem(db, bob.id, pot.id);
+  await assert.rejects(it.updateItem(db, owner.id, pot.id, { mode: "quantity" }), /at least 1/);
+  await it.updateItem(db, owner.id, pot.id, { mode: "quantity", quantityTotal: 3 });
+  const row = (await it.itemsWithClaims(db, ev.id)).find((r) => r.item.id === pot.id)!;
+  assert.equal(row.status, "partial");
+  // quantity -> single with several holders clears them; quantity of a lone holder resets to 1
+  await it.takeItem(db, owner.id, pot.id, 2);
+  await it.updateItem(db, owner.id, pot.id, { mode: "single" });
+  assert.equal((await db.select().from(claims).where(eq(claims.itemId, pot.id))).length, 0);
+  const jug = await it.addItem(db, owner.id, ev.id, { title: "Jug", mode: "quantity", quantityTotal: 5 });
+  await it.takeItem(db, bob.id, jug.id, 4);
+  await it.updateItem(db, owner.id, jug.id, { mode: "single" });
+  const [only] = await db.select().from(claims).where(eq(claims.itemId, jug.id));
+  assert.equal(only.quantity, 1);
+  assert.equal((await db.select().from(items).where(eq(items.id, jug.id)))[0].quantityTotal, null);
 });

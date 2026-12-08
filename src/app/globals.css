@@ -176,3 +176,6 @@ button.take { min-width: 76px; }
 @media (hover: hover) and (pointer: fine) { .sel-item { min-height: 38px; } }
 @media (prefers-reduced-motion: reduce) { .sel-content { animation: none; } .sel-chevron { transition: none; } }
 @media (max-width: 600px) { .sel-trigger.compact { width: 100%; } }
+
+.hint { margin: 0; font-size: 14px; color: var(--muted); background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; }
+.edit-form .row .field, .edit-form .row label { min-width: 150px; }

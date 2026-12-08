@@ -75,18 +75,75 @@ export async function addItem(
   });
 }
 
-export async function updateItem(db: DB, actorId: string, itemId: string, input: { title?: string; notes?: string | null }) {
+export type ItemEdit = {
+  title?: string;
+  notes?: string | null;
+  type?: ItemType;
+  mode?: ItemMode;
+  quantityTotal?: number | null;
+};
+
+/**
+ * Edit any field, including kind and who-does-it. Changing the mode reshapes the claims:
+ *  - to "single": 2+ claims are cleared (nobody is picked for you), exactly 1 is kept;
+ *  - to "per_person": every member gets a claim, existing ones are kept;
+ *  - to "quantity": claims are kept, the amount must cover what is already taken.
+ */
+export async function updateItem(db: DB, actorId: string, itemId: string, input: ItemEdit) {
   return db.transaction(async (tx) => {
     const item = await lockItem(tx as Tx, itemId);
     await requireMember(tx as Tx, actorId, item.eventId);
+
     const title = input.title === undefined ? item.title : input.title.trim();
     if (!title) throw new DomainError("Title is required");
+    if (title.length > 120) throw new DomainError("Title is too long");
     const notes = input.notes === undefined ? item.notes : input.notes?.trim() || null;
-    const [updated] = await tx.update(items).set({ title, notes }).where(eq(items.id, itemId)).returning();
+    const type = input.type === undefined ? item.type : input.type;
+    const mode = input.mode === undefined ? item.mode : input.mode;
+    if (!["task", "buy"].includes(type)) throw new DomainError("Unknown kind");
+    if (!["single", "per_person", "quantity"].includes(mode)) throw new DomainError("Unknown mode");
+
+    const existing = await tx.select().from(claims).where(eq(claims.itemId, itemId));
+    const covered = existing.reduce((n, c) => n + c.quantity, 0);
+
+    let quantityTotal: number | null = null;
+    if (mode === "quantity") {
+      const raw = input.quantityTotal === undefined ? item.quantityTotal : input.quantityTotal;
+      quantityTotal = Math.trunc(Number(raw ?? 0));
+      if (!(quantityTotal >= 1)) throw new DomainError("Amount must be at least 1");
+      if (quantityTotal < covered) throw new DomainError(`Amount can't be lower than the ${covered} already taken`);
+    }
+
+    let cleared: ClaimRow[] = [];
+    if (mode !== item.mode) {
+      if (mode === "single") {
+        if (existing.length > 1) {
+          cleared = existing;
+          await tx.delete(claims).where(eq(claims.itemId, itemId));
+        } else if (existing.length === 1 && existing[0].quantity !== 1) {
+          await tx.update(claims).set({ quantity: 1 }).where(eq(claims.id, existing[0].id));
+        }
+      } else if (mode === "per_person") {
+        await tx.update(claims).set({ quantity: 1 }).where(eq(claims.itemId, itemId));
+        const members = await tx.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.eventId, item.eventId));
+        const have = new Set(existing.map((c) => c.userId));
+        const missing = members.filter((m) => !have.has(m.userId));
+        if (missing.length) await tx.insert(claims).values(missing.map((m) => ({ itemId, userId: m.userId })));
+      }
+    }
+
+    const [updated] = await tx.update(items).set({ title, notes, type, mode, quantityTotal }).where(eq(items.id, itemId)).returning();
     await tx.insert(activity).values({
       eventId: item.eventId, actorId, entity: "item", entityId: itemId, action: "updated",
-      before: { title: item.title, notes: item.notes }, after: { title, notes },
+      before: { title: item.title, notes: item.notes, type: item.type, mode: item.mode, quantityTotal: item.quantityTotal },
+      after: { title, notes, type, mode, quantityTotal },
     });
+    if (cleared.length) {
+      await tx.insert(activity).values({
+        eventId: item.eventId, actorId, entity: "item", entityId: itemId, action: "assignments cleared",
+        before: { title, userIds: cleared.map((c) => c.userId), done: cleared.filter((c) => c.status === "done").length },
+      });
+    }
     return updated;
   });
 }
