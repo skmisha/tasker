@@ -109,6 +109,8 @@ ul.list > .row-item:first-child { border-top: 0; }
 .row-item .sub.alert { color: var(--danger); }
 .row-item .end { display: flex; align-items: center; gap: 4px; }
 .row-item.editing { display: block; padding: 10px; background: var(--bg); border-radius: 10px; border: 0; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; }
+.row > label, .row > .field { flex: 1 1 150px; min-width: 0; }
 .row-btns { display: flex; gap: 8px; }
 
 .check { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #9aa89f; background: #fff; display: inline-flex; align-items: center; justify-content: center; padding: 0; min-height: 0; color: #fff; flex: none; position: relative; }
@@ -147,7 +149,7 @@ button.take { min-width: 76px; }
 @media (max-width: 600px) {
   main { padding: 12px; }
   .card { padding: 14px; }
-  .row .field, .row label { min-width: 100%; }
+  .row > .field, .row > label { flex-basis: 100%; }
   header.top .who { max-width: 38vw; }
 }
 
@@ -178,4 +180,3 @@ button.take { min-width: 76px; }
 @media (max-width: 600px) { .sel-trigger.compact { width: 100%; } }
 
 .hint { margin: 0; font-size: 14px; color: var(--muted); background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; }
-.edit-form .row .field, .edit-form .row label { min-width: 150px; }
