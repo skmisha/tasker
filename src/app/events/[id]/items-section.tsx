@@ -9,6 +9,8 @@ import {
   takeAction,
   updateItemAction,
 } from "../../item-actions";
+import { AddItemFields } from "../../add-item-fields";
+import { Select } from "../../select";
 import type { ClaimRow, ItemRow, ItemStatus } from "@/lib/items";
 
 type Row = { item: ItemRow; claims: ClaimRow[]; status: ItemStatus };
@@ -141,13 +143,16 @@ export function ItemsSection(props: {
                             <form action={reassignAction} className="inline">
                               <Hidden eventId={eventId} view={view_} />
                               <input type="hidden" name="claimId" value={c.id} />
-                              <select name="toUserId" aria-label="Reassign to" defaultValue="">
-                                <option value="" disabled>Reassign…</option>
-                                {members.filter((m) => m.userId !== c.userId).map((m) => (
-                                  <option key={m.userId} value={m.userId}>{m.userId === meId ? "Me" : m.email}</option>
-                                ))}
-                              </select>
-                              <button className="small ghost">Go</button>
+                              <Select
+                                name="toUserId"
+                                ariaLabel="Reassign to"
+                                placeholder="Reassign…"
+                                autoSubmit
+                                compact
+                                options={members
+                                  .filter((m) => m.userId !== c.userId)
+                                  .map((m) => ({ value: m.userId, label: m.userId === meId ? "Me" : m.email }))}
+                              />
                             </form>
                           )}
                           {canAct && (
@@ -203,24 +208,7 @@ export function ItemsSection(props: {
         <Hidden eventId={eventId} view={view_} />
         <h3>Add something</h3>
         <label>What<input name="title" placeholder="Gas stove" required maxLength={120} /></label>
-        <div className="row">
-          <label>Kind
-            <select name="type" defaultValue="buy">
-              <option value="buy">Buy / bring</option>
-              <option value="task">Task</option>
-            </select>
-          </label>
-          <label>Who
-            <select name="mode" defaultValue="single">
-              <option value="single">One person</option>
-              <option value="per_person">Everyone brings their own</option>
-              <option value="quantity">Split an amount</option>
-            </select>
-          </label>
-          <label>Amount
-            <input name="quantity" type="number" min={1} placeholder="only for split" />
-          </label>
-        </div>
+        <AddItemFields />
         <label>Notes (optional)<input name="notes" /></label>
         <button>Add</button>
       </form>

@@ -29,9 +29,8 @@ header.top .who { color: var(--muted); font-size: 14px; overflow: hidden; text-o
 /* ---------- basics ---------- */
 .card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 12px 0; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
-label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+label, .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 input, select { font: inherit; padding: 10px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; max-width: 100%; }
-select { padding-right: 6px; }
 button { font: inherit; padding: 10px 16px; min-height: 44px; border: 0; border-radius: 8px; background: var(--green); color: #fff; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--green-dark); }
 button.link { background: none; color: var(--green); padding: 0 4px; min-height: 44px; }
@@ -105,7 +104,7 @@ button.danger:hover:not(:disabled) { background: #8f1d17; }
 details.more { display: flex; flex-direction: column; gap: 8px; }
 details.more summary { cursor: pointer; color: var(--muted); font-size: 14px; min-height: 40px; display: flex; align-items: center; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
-.row label { flex: 1; min-width: 130px; }
+.row label, .row .field { flex: 1; min-width: 150px; }
 form.add { border-top: 1px solid var(--line); padding-top: 12px; }
 
 /* ---------- desktop: items in two columns inside the wide main column ---------- */
@@ -124,7 +123,7 @@ form.add { border-top: 1px solid var(--line); padding-top: 12px; }
   button.small { min-height: 44px; }
   form.take { flex-wrap: wrap; }
   form.take button { flex: 1; }
-  .row label { min-width: 100%; }
+  .row label, .row .field { min-width: 100%; }
   header.top .who { max-width: 38vw; }
 }
 
@@ -144,3 +143,23 @@ form.add { border-top: 1px solid var(--line); padding-top: 12px; }
   .sec-activity ul li:nth-child(n+6) { display: none; }
   details.more summary { min-height: 44px; }
 }
+
+/* ---------- dropdowns (Radix Select) ---------- */
+.sel-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 8px 10px 8px 12px; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; text-align: left; }
+.sel-trigger:hover { border-color: #b9c4bb; background: #fbfcfa; }
+.sel-trigger[data-state="open"] { border-color: var(--green); box-shadow: 0 0 0 3px rgba(11, 122, 59, .15); }
+.sel-trigger[data-placeholder] { color: var(--muted); }
+.sel-trigger > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-trigger.compact { width: auto; min-width: 150px; flex: 1; }
+.sel-chevron { display: inline-flex; color: var(--muted); transition: transform .15s; flex: none; }
+.sel-trigger[data-state="open"] .sel-chevron { transform: rotate(180deg); }
+.sel-content { z-index: 50; min-width: var(--radix-select-trigger-width); max-width: min(92vw, 360px); max-height: min(60vh, var(--radix-select-content-available-height)); overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(20, 40, 28, .18), 0 2px 6px rgba(20, 40, 28, .08); animation: sel-in .12s ease-out; }
+.sel-viewport { padding: 6px; }
+.sel-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 10px; border-radius: 8px; font-size: 16px; cursor: pointer; outline: none; user-select: none; }
+.sel-item[data-highlighted] { background: #eaf4ed; color: var(--green-dark); }
+.sel-item[data-state="checked"] { font-weight: 600; }
+.sel-check { display: inline-flex; color: var(--green); flex: none; }
+@keyframes sel-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (hover: hover) and (pointer: fine) { .sel-item { min-height: 38px; } }
+@media (prefers-reduced-motion: reduce) { .sel-content { animation: none; } .sel-chevron { transition: none; } }
+@media (max-width: 600px) { .sel-trigger.compact { width: 100%; } }
