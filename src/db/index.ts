@@ -26,5 +26,13 @@ async function create(): Promise<DB> {
 const g = globalThis as unknown as { __db?: Promise<DB> };
 
 export function getDb(): Promise<DB> {
-  return (g.__db ??= create());
+  if (!g.__db) {
+    const p = create();
+    // Don't cache a failure: the next request should retry instead of failing until a cold start.
+    p.catch(() => {
+      if (g.__db === p) g.__db = undefined;
+    });
+    g.__db = p;
+  }
+  return g.__db;
 }
