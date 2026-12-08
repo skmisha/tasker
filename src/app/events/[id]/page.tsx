@@ -43,9 +43,12 @@ export default async function EventPage({
 
   return (
     <>
-      <h1>{event.name}</h1>
-      <p className="muted">{event.date?.toISOString().slice(0, 10)} {event.location}</p>
-
+      <div className="event-head">
+        <h1>{event.name}</h1>
+        <p className="muted">{[event.date?.toISOString().slice(0, 10), event.location].filter(Boolean).join(" · ")}</p>
+      </div>
+      <div className="event-grid">
+        <div className="col-main">
       <ItemsSection
         eventId={id}
         meId={user.id}
@@ -56,7 +59,9 @@ export default async function EventPage({
         error={error}
       />
 
-      <section className="card">
+        </div>
+        <aside className="col-side">
+      <section className="card stack sec-people">
         <h2>People ({members.length}/{event.inviteMaxMembers})</h2>
         <ul className="plain">
           {members.map((m) => (
@@ -65,7 +70,7 @@ export default async function EventPage({
         </ul>
       </section>
 
-      <section className="card stack">
+      <section className="card stack sec-invite">
         <h2>Invite link</h2>
         <p className="muted">One link for everyone. Post it in the group chat. Expires {event.inviteExpiresAt.toISOString().slice(0, 10)}.</p>
         <div className="invite-row">
@@ -80,7 +85,7 @@ export default async function EventPage({
         )}
       </section>
 
-      <section className="card">
+      <section className="card sec-activity">
         <h2>Activity</h2>
         <ul className="plain">
           {feed.map((a, i) => (
@@ -90,6 +95,8 @@ export default async function EventPage({
           ))}
         </ul>
       </section>
+        </aside>
+      </div>
     </>
   );
 }

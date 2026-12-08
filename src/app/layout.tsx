@@ -19,7 +19,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Link className="brand" href="/">Tasker</Link>
           {user && (
             <form action={logoutAction}>
-              <span className="muted">{user.username} · </span>
+              <span className="who" title={user.username}>{user.username}</span>
               <button className="link">Log out</button>
             </form>
           )}

@@ -8,7 +8,8 @@ export default async function Home() {
   const user = await requireUser();
   const mine = await eventsForUser(await getDb(), user.id);
   return (
-    <>
+    <div className="home-grid">
+      <div>
       <h1>Your events</h1>
       {mine.length === 0 && (
         <div className="card empty">
@@ -17,17 +18,20 @@ export default async function Home() {
           <p>Nothing yet. Create an event below, or open an invite link from a friend.</p>
         </div>
       )}
-      <ul className="plain">
+      <ul className="plain event-list">
         {mine.map(({ event, role }) => (
           <li key={event.id} className="card">
-            <Link href={`/events/${event.id}`}>{event.name}</Link> <span className="pill">{role}</span>
+            <Link className="title" href={`/events/${event.id}`}>{event.name}</Link> <span className="pill">{role}</span>
             <div className="muted">
               {event.date?.toISOString().slice(0, 10)} {event.location}
             </div>
           </li>
         ))}
       </ul>
-      <NewEventForm />
-    </>
+      </div>
+      <div>
+        <NewEventForm />
+      </div>
+    </div>
   );
 }
