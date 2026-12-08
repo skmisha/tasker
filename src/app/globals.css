@@ -225,3 +225,12 @@ a.btn:hover { background: var(--green-dark); }
 .ok-pill { background: var(--green); }
 .link-btn { gap: 6px; }
 @media (max-width: 560px) { .bell-text { display: none; } }
+
+/* ---------- who is here ---------- */
+.here-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #c3ccc5; flex: none; }
+.here-dot.on, .here-bar .here-dot { background: #2fb457; box-shadow: 0 0 0 0 rgba(47,180,87,.5); animation: here-pulse 2s infinite; }
+@keyframes here-pulse { 70% { box-shadow: 0 0 0 7px rgba(47,180,87,0); } 100% { box-shadow: 0 0 0 0 rgba(47,180,87,0); } }
+@media (prefers-reduced-motion: reduce) { .here-dot.on, .here-bar .here-dot { animation: none; } }
+.here-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 12px; background: #e8f3ea; border-radius: 10px; font-size: 14px; color: #1d4d2b; }
+ul.people li { display: flex; align-items: center; gap: 8px; min-height: 32px; flex-wrap: wrap; }
+ul.people .p-name { overflow-wrap: anywhere; min-width: 0; }

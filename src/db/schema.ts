@@ -106,3 +106,14 @@ export const activity = pgTable(
   },
   (t) => [index("activity_event_idx").on(t.eventId, t.at)],
 );
+
+// Who has the event page open right now: one row per (event, user), refreshed by the page's 5 s check.
+export const presence = pgTable(
+  "presence",
+  {
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.userId] })],
+);

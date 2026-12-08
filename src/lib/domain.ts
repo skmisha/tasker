@@ -1,8 +1,8 @@
 import { randomBytes, createHash } from "node:crypto";
-import { and, count, eq, max } from "drizzle-orm";
+import { and, count, eq, max, sql } from "drizzle-orm";
 import { hash, verify } from "@node-rs/argon2";
 import type { DB } from "@/db";
-import { activity, claims, events, items, memberships, sessions, users } from "@/db/schema";
+import { activity, claims, events, items, memberships, presence, sessions, users } from "@/db/schema";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const SESSION_DAYS = 30;
@@ -204,4 +204,23 @@ export async function eventVersion(db: DB, eventId: string) {
     .from(activity)
     .where(eq(activity.eventId, eventId));
   return `${r.n}:${r.last ? new Date(r.last).getTime() : 0}`;
+}
+
+/** A viewer counts as "here" if their page checked in within this window (the check runs every 5 s). */
+export const PRESENCE_WINDOW_MS = 20_000;
+
+export async function touchPresence(db: DB, eventId: string, userId: string) {
+  await db
+    .insert(presence)
+    .values({ eventId, userId })
+    .onConflictDoUpdate({ target: [presence.eventId, presence.userId], set: { seenAt: sql`now()` } });
+}
+
+/** Ids of members who are looking at the event right now. */
+export async function whoIsHere(db: DB, eventId: string) {
+  const rows = await db
+    .select({ userId: presence.userId })
+    .from(presence)
+    .where(and(eq(presence.eventId, eventId), sql`${presence.seenAt} > now() - make_interval(secs => ${PRESENCE_WINDOW_MS / 1000})`));
+  return rows.map((r) => r.userId).sort();
 }

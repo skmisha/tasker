@@ -71,3 +71,23 @@ test("event creation, invite join, per_person claims, caps, revoke", async () =>
   await assert.rejects(d.joinWithInvite(db, carol.id, fresh.inviteToken), /full/);
   assert.equal((await db.select().from(memberships).where(eq(memberships.eventId, ev.id))).length, 2);
 });
+
+test("presence: touched viewers are 'here', stale ones are not, and it is per event", async () => {
+  const { touchPresence, whoIsHere, createEvent, signup } = d;
+  const db = await getDb();
+  const tag = Math.random().toString(36).slice(2, 8);
+  const a = await signup(db, `pa${tag}@example.com`, "password-1");
+  const b = await signup(db, `pb${tag}@example.com`, "password-1");
+  const e1 = await createEvent(db, a.id, { name: "One" });
+  const e2 = await createEvent(db, a.id, { name: "Two" });
+  assert.deepEqual(await whoIsHere(db, e1.id), []);
+  await touchPresence(db, e1.id, a.id);
+  await touchPresence(db, e1.id, a.id); // repeated heartbeats are one row
+  await touchPresence(db, e1.id, b.id);
+  assert.deepEqual(await whoIsHere(db, e1.id), [a.id, b.id].sort());
+  assert.deepEqual(await whoIsHere(db, e2.id), []);
+  const { presence } = await import("@/db/schema");
+  const { and, eq } = await import("drizzle-orm");
+  await db.update(presence).set({ seenAt: new Date(Date.now() - 60_000) }).where(and(eq(presence.eventId, e1.id), eq(presence.userId, b.id)));
+  assert.deepEqual(await whoIsHere(db, e1.id), [a.id]);
+});

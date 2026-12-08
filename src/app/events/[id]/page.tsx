@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { activity, events, memberships, users } from "@/db/schema";
 import { appOrigin, requireUser } from "@/lib/auth";
-import { eventVersion, getMembership, isUuid } from "@/lib/domain";
+import { eventVersion, getMembership, isUuid, touchPresence, whoIsHere } from "@/lib/domain";
 import { itemsWithClaims } from "@/lib/items";
 import { regenerateInviteAction } from "../../actions";
 import { buildFeed } from "@/lib/activity-text";
@@ -11,6 +11,7 @@ import { ActivityFeed } from "../../activity-feed";
 import { AutoRefresh } from "../../auto-refresh";
 import { InviteBar } from "../../invite-bar";
 import { ItemsPanel, type PRow } from "./items-panel";
+import { HereBar, PeopleList } from "./presence";
 import { CopyButton } from "../../copy-button";
 
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -53,6 +54,9 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     nameOf: (uid) => (emails.get(uid) ?? "someone").split("@")[0],
   });
   const now = new Date().toISOString();
+  await touchPresence(db, id, user.id);
+  const here = await whoIsHere(db, id);
+  const peopleProps = members.map((m) => ({ userId: m.userId, email: m.username, role: m.role }));
 
   const origin = await appOrigin();
   const inviteUrl = `${origin}/join/${event.inviteToken}`;
@@ -76,6 +80,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <p className="muted">{[event.date?.toISOString().slice(0, 10), event.location].filter(Boolean).join(" · ")}</p>
       </div>
       <AutoRefresh eventId={id} version={version} />
+      <HereBar members={peopleProps} meId={user.id} initial={here} />
       <InviteBar link={inviteUrl} people={members.length} />
       <div className="event-grid">
         <div className="col-main">
@@ -93,11 +98,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <aside className="col-side">
       <section className="card stack sec-people">
         <h2>People ({members.length}/{event.inviteMaxMembers})</h2>
-        <ul className="plain">
-          {members.map((m) => (
-            <li key={m.username}>{m.username} <span className="pill">{m.role}</span></li>
-          ))}
-        </ul>
+        <PeopleList members={peopleProps} meId={user.id} initial={here} />
       </section>
 
       <section className="card stack sec-invite">

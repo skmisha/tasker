@@ -96,3 +96,9 @@ Everyone in an event can change anything, so every change is visible:
 - Mechanics: after each action `dispatchNotifications` claims the event's unhandled activity rows with `UPDATE … SET notified = true RETURNING`
   (so nothing is sent twice) and sends in `after()`, so a slow Telegram never slows a tap. No bot configured = rows are just marked.
   A chat that blocked the bot is forgotten automatically.
+
+## Who is here
+The 5 s check that keeps the page fresh doubles as a heartbeat (`presence` table, one row per event and person). The answer includes
+the member ids seen in the last 20 s; the page shows a green banner ("bob is here now") and a dot next to each person in People.
+A hidden tab or a closed page stops checking and drops off within ~25 s. Presence updates never re-render the server page,
+so typing and open menus are not disturbed. Members only.

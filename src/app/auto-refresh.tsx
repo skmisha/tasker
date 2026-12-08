@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { setHere } from "./events/[id]/presence";
 
 /**
  * Keeps an open event page current. Every few seconds (only while the tab is visible) it asks a tiny
@@ -26,7 +27,8 @@ export function AutoRefresh({ eventId, version, intervalMs = 5000 }: { eventId: 
         try {
           const r = await fetch(`/api/events/${eventId}/version`, { cache: "no-store" });
           if (r.ok) {
-            const { v } = (await r.json()) as { v: string };
+            const { v, here } = (await r.json()) as { v: string; here?: string[] };
+            if (Array.isArray(here)) setHere(here);
             if (v !== seen.current) {
               seen.current = v;
               router.refresh();
