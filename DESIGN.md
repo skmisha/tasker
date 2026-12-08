@@ -62,3 +62,12 @@ Generated with Higgsfield (Recraft V4.1 vector). Candidate app icons are in `des
 Open event pages poll `GET /api/events/:id/version` every 5 s (only while the tab is visible). It returns a fingerprint
 (activity row count + newest timestamp, members only) and the page calls `router.refresh()` when it changes.
 No websockets: Vercel functions are short-lived.
+
+## Who did what
+Everyone in an event can change anything, so every change is visible:
+- The **activity feed** ("Who did what") turns the append-only `activity` rows into sentences
+  (`src/lib/activity-text.ts`): "bob took “Gas stove”", "You renamed “Tent” to “Big tent”",
+  "alice moved “Pot” from You to bob". Runs of "added" (e.g. the camping template) collapse into one line.
+  Times are relative ("2 min ago"), the full date is in the tooltip.
+- A row changed by someone else in the last 10 minutes shows a small tag: "bob took it · 2 min ago".
+- **History** in an item's ⋯ menu lists everything that happened to that item.

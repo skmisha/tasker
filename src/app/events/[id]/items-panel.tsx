@@ -13,6 +13,8 @@ import {
   updateItemAction,
   type ActionResult,
 } from "../../item-actions";
+import type { FeedEntry } from "@/lib/activity-text";
+import { RelTime } from "../../rel-time";
 import { Select } from "../../select";
 
 export type PItem = { id: string; title: string; type: "task" | "buy"; mode: "single" | "per_person" | "quantity"; quantityTotal: number | null; notes: string | null };
@@ -35,8 +37,8 @@ function Icon({ d, size = 20 }: { d: string; size?: number }) {
 }
 const CHECK = "M5 12.5l4.5 4.5L19 7.5";
 
-export function ItemsPanel(props: { eventId: string; meId: string; isOwner: boolean; members: PMember[]; rows: PRow[] }) {
-  const { eventId, meId, isOwner, members, rows } = props;
+export function ItemsPanel(props: { eventId: string; meId: string; isOwner: boolean; members: PMember[]; rows: PRow[]; feed: FeedEntry[]; now: string }) {
+  const { eventId, meId, isOwner, members, rows, feed, now } = props;
   const [view, setView] = useState<View>("all");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
@@ -74,7 +76,7 @@ export function ItemsPanel(props: { eventId: string; meId: string; isOwner: bool
   );
 
   const renderRow = (r: PRow) => (
-    <ItemRow key={r.item.id} row={r} eventId={eventId} meId={meId} isOwner={isOwner} members={members} run={run} />
+    <ItemRow key={r.item.id} row={r} eventId={eventId} meId={meId} isOwner={isOwner} members={members} run={run} history={feed.filter((e) => e.itemIds.includes(r.item.id))} now={now} />
   );
 
   return (
@@ -222,9 +224,12 @@ function QuickAdd({ eventId, run }: { eventId: string; run: Run }) {
 
 /* ------------------------------------------------------------------ one row */
 
-function ItemRow({ row, eventId, meId, isOwner, members, run }: { row: PRow; eventId: string; meId: string; isOwner: boolean; members: PMember[]; run: Run }) {
+function ItemRow({ row, eventId, meId, isOwner, members, run, history, now }: { row: PRow; eventId: string; meId: string; isOwner: boolean; members: PMember[]; run: Run; history: FeedEntry[]; now: string }) {
   const { item, claims, status } = row;
   const [editing, setEditing] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const last = history[0];
+  const recentByOther = last && !last.mine && last.kind !== "item/added" && new Date(now).getTime() - new Date(last.at).getTime() < 10 * 60_000 ? last : null;
   const [qty, setQty] = useState(1);
   const name = (id: string) => (id === meId ? "You" : short(members.find((m) => m.userId === id)?.email ?? "someone"));
 
@@ -289,6 +294,11 @@ function ItemRow({ row, eventId, meId, isOwner, members, run }: { row: PRow; eve
       <div className="body">
         <div className={`title${status === "done" ? " struck" : ""}`}>{item.title}</div>
         <div className={`sub${status === "unclaimed" && item.mode === "quantity" ? " alert" : ""}`}>{sub}</div>
+        {recentByOther && (
+          <div className="who-changed">
+            <strong>{recentByOther.actorName}</strong> {recentByOther.short} · <RelTime at={recentByOther.at} now={now} />
+          </div>
+        )}
         {item.mode === "quantity" && left > 0 && (
           <div className="stepper">
             <button type="button" className="ghost sm" aria-label="Less" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
@@ -350,6 +360,9 @@ function ItemRow({ row, eventId, meId, isOwner, members, run }: { row: PRow; eve
                 );
               })}
               <DM.Item className="sel-item" onSelect={() => setEditing(true)}>Edit</DM.Item>
+              <DM.Item className="sel-item" onSelect={() => setShowHistory((v) => !v)}>
+                {showHistory ? "Hide history" : `History${history.length ? ` (${history.length})` : ""}`}
+              </DM.Item>
               {isOwner && (
                 <DM.Item
                   className="sel-item danger-item"
@@ -364,6 +377,26 @@ function ItemRow({ row, eventId, meId, isOwner, members, run }: { row: PRow; eve
           </DM.Portal>
         </DM.Root>
       </div>
+      {showHistory && (
+        <div className="history">
+          {history.length === 0 ? (
+            <p className="muted">No changes recorded yet.</p>
+          ) : (
+            <ul className="plain feed">
+              {history.slice(0, 20).map((e) => (
+                <li key={e.id} className={e.mine ? "mine" : ""}>
+                  <span className="feed-text">
+                    <strong>{e.actorName}</strong> {e.text}
+                  </span>
+                  <span className="feed-time muted">
+                    <RelTime at={e.at} now={now} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </li>
   );
 }

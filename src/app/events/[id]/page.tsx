@@ -6,6 +6,8 @@ import { appOrigin, requireUser } from "@/lib/auth";
 import { eventVersion, getMembership, isUuid } from "@/lib/domain";
 import { itemsWithClaims } from "@/lib/items";
 import { regenerateInviteAction } from "../../actions";
+import { buildFeed } from "@/lib/activity-text";
+import { ActivityFeed } from "../../activity-feed";
 import { AutoRefresh } from "../../auto-refresh";
 import { InviteBar } from "../../invite-bar";
 import { ItemsPanel, type PRow } from "./items-panel";
@@ -27,13 +29,30 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     .where(eq(memberships.eventId, id));
   const rows = await itemsWithClaims(db, id);
   const version = await eventVersion(db, id);
-  const feed = await db
-    .select({ at: activity.at, action: activity.action, entity: activity.entity, who: users.username })
+  const feedRows = await db
+    .select({
+      id: activity.id,
+      at: activity.at,
+      actorId: activity.actorId,
+      entity: activity.entity,
+      entityId: activity.entityId,
+      action: activity.action,
+      before: activity.before,
+      after: activity.after,
+      actorEmail: users.username,
+    })
     .from(activity)
     .leftJoin(users, eq(users.id, activity.actorId))
     .where(eq(activity.eventId, id))
-    .orderBy(desc(activity.at))
-    .limit(30);
+    .orderBy(desc(activity.at), desc(activity.id))
+    .limit(200);
+  const emails = new Map<string, string>(members.map((m) => [m.userId, m.username]));
+  for (const f of feedRows) if (f.actorId && f.actorEmail) emails.set(f.actorId, f.actorEmail);
+  const feed = buildFeed(feedRows, {
+    meId: user.id,
+    nameOf: (uid) => (emails.get(uid) ?? "someone").split("@")[0],
+  });
+  const now = new Date().toISOString();
 
   const origin = await appOrigin();
   const inviteUrl = `${origin}/join/${event.inviteToken}`;
@@ -66,6 +85,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         isOwner={me.role === "owner"}
         members={members.map((m) => ({ userId: m.userId, email: m.username }))}
         rows={panelRows}
+        feed={feed}
+        now={now}
       />
 
         </div>
@@ -94,16 +115,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         )}
       </section>
 
-      <section className="card sec-activity">
-        <h2>Activity</h2>
-        <ul className="plain">
-          {feed.map((a, i) => (
-            <li key={i} className="muted">
-              {a.at.toISOString().slice(0, 16).replace("T", " ")} · {a.who ?? "someone"} · {a.entity} {a.action}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ActivityFeed entries={feed} now={now} />
         </aside>
       </div>
     </>

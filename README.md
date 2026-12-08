@@ -6,7 +6,7 @@ See [DESIGN.md](DESIGN.md) for the model and scope.
 
 **Status:** accounts, events, shared invite link, items list (single / everyone-brings-their-own / split amount),
 take, release, reassign, done, "My stuff" and "Unclaimed" views, progress bar, camping template and the
-activity log are done. Pages update by themselves every few seconds. Next: notifications, costs.
+activity log are done. Pages update by themselves every few seconds, and a "Who did what" feed, row tags and per-item history show who changed what. Next: notifications, costs.
 
 ## Run locally
 

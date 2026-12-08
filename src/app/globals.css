@@ -144,7 +144,6 @@ button.take { min-width: 76px; }
 @media (max-width: 899px) {
   .invite-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 8px 8px 14px; margin: 8px 0; }
   button.sm.ok { background: var(--green-dark); }
-  .sec-activity ul li:nth-child(n+6) { display: none; }
 }
 @media (max-width: 600px) {
   main { padding: 12px; }
@@ -156,7 +155,6 @@ button.take { min-width: 76px; }
 @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
 
 /* Activity feed: keep it short */
-.sec-activity ul li:nth-child(n+16) { display: none; }
 
 
 /* ---------- dropdowns (Radix Select) ---------- */
@@ -180,3 +178,15 @@ button.take { min-width: 76px; }
 @media (max-width: 600px) { .sel-trigger.compact { width: 100%; } }
 
 .hint { margin: 0; font-size: 14px; color: var(--muted); background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; }
+
+/* ---------- who did what ---------- */
+ul.feed { display: flex; flex-direction: column; gap: 2px; }
+ul.feed li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
+ul.feed li:first-child { border-top: 0; }
+ul.feed .feed-time { flex: none; white-space: nowrap; font-size: 13px; }
+ul.feed li.mine strong { color: var(--green-dark); }
+.who-changed { margin-top: 3px; font-size: 13px; color: #8a4b00; background: #fff4e5; border-radius: 6px; padding: 2px 8px; width: fit-content; max-width: 100%; }
+.who-changed time { color: inherit; }
+.history { grid-column: 1 / -1; background: var(--bg); border-radius: 10px; padding: 4px 12px; margin-top: 4px; }
+.history .muted { padding: 8px 0; }
+@media (min-width: 900px) { .col-side .sec-activity { max-height: calc(100vh - 100px); overflow: auto; } }
