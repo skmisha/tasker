@@ -1,0 +1,189 @@
+import { randomBytes, createHash } from "node:crypto";
+import { and, count, eq } from "drizzle-orm";
+import { hash, verify } from "@node-rs/argon2";
+import type { DB } from "@/db";
+import { activity, claims, events, items, memberships, sessions, users } from "@/db/schema";
+
+const DAY = 24 * 60 * 60 * 1000;
+export const SESSION_DAYS = 30;
+export const INVITE_DAYS = 14;
+export const INVITE_MAX_MEMBERS = 8;
+
+export class DomainError extends Error {}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+// ---- users & sessions ----------------------------------------------------
+
+export async function signup(db: DB, username: string, password: string) {
+  const name = username.trim().toLowerCase();
+  if (!/^[a-z0-9_.-]{3,32}$/.test(name)) {
+    throw new DomainError("Username: 3-32 chars, letters, digits, _ . -");
+  }
+  if (password.length < 8) throw new DomainError("Password must be at least 8 characters");
+  const passwordHash = await hash(password);
+  const [user] = await db
+    .insert(users)
+    .values({ username: name, passwordHash })
+    .onConflictDoNothing()
+    .returning();
+  if (!user) throw new DomainError("Username is taken");
+  return user;
+}
+
+export async function checkLogin(db: DB, username: string, password: string) {
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.username, username.trim().toLowerCase()));
+  // Always verify against some hash so timing doesn't reveal whether the user exists.
+  const ok = await verify(user?.passwordHash ?? DUMMY_HASH, password).catch(() => false);
+  if (!user || !ok) throw new DomainError("Wrong username or password");
+  return user;
+}
+
+const DUMMY_HASH =
+  "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$0000000000000000000000000000000000000000000";
+
+export async function createSession(db: DB, userId: string) {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY);
+  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt });
+  return { token, expiresAt };
+}
+
+export async function userForSession(db: DB, token: string) {
+  const [row] = await db
+    .select({ user: users, expiresAt: sessions.expiresAt })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(sessions.id, sha256(token)));
+  if (!row || row.expiresAt < new Date()) return null;
+  return row.user;
+}
+
+export async function destroySession(db: DB, token: string) {
+  await db.delete(sessions).where(eq(sessions.id, sha256(token)));
+}
+
+// ---- events & invites ----------------------------------------------------
+
+export async function createEvent(
+  db: DB,
+  actorId: string,
+  input: { name: string; date?: Date | null; location?: string | null },
+) {
+  const name = input.name.trim();
+  if (!name) throw new DomainError("Event name is required");
+  return db.transaction(async (tx) => {
+    const [event] = await tx
+      .insert(events)
+      .values({
+        name,
+        date: input.date ?? null,
+        location: input.location?.trim() || null,
+        ownerId: actorId,
+        inviteToken: randomBytes(16).toString("hex"),
+        inviteExpiresAt: new Date(Date.now() + INVITE_DAYS * DAY),
+        inviteMaxMembers: INVITE_MAX_MEMBERS,
+      })
+      .returning();
+    await tx.insert(memberships).values({ userId: actorId, eventId: event.id, role: "owner" });
+    await tx.insert(activity).values({
+      eventId: event.id,
+      actorId,
+      entity: "event",
+      entityId: event.id,
+      action: "created",
+      after: { name: event.name },
+    });
+    return event;
+  });
+}
+
+export async function getMembership(db: DB, userId: string, eventId: string) {
+  const [m] = await db
+    .select()
+    .from(memberships)
+    .where(and(eq(memberships.userId, userId), eq(memberships.eventId, eventId)));
+  return m ?? null;
+}
+
+/** Owner only: kill the old link, issue a new one with a fresh expiry. */
+export async function regenerateInvite(db: DB, actorId: string, eventId: string) {
+  return db.transaction(async (tx) => {
+    const m = await getMembership(tx as unknown as DB, actorId, eventId);
+    if (m?.role !== "owner") throw new DomainError("Only the owner can regenerate the invite");
+    const [event] = await tx
+      .update(events)
+      .set({
+        inviteToken: randomBytes(16).toString("hex"),
+        inviteExpiresAt: new Date(Date.now() + INVITE_DAYS * DAY),
+      })
+      .where(eq(events.id, eventId))
+      .returning();
+    // The token itself is never written to the activity feed.
+    await tx.insert(activity).values({
+      eventId,
+      actorId,
+      entity: "invite",
+      action: "regenerated",
+    });
+    return event;
+  });
+}
+
+export async function eventForInvite(db: DB, token: string) {
+  const [event] = await db.select().from(events).where(eq(events.inviteToken, token));
+  return event ?? null;
+}
+
+/**
+ * Join through the shared invite link. Collaborator only, never owner/admin.
+ * Called only from an explicit "Join" POST, never from a plain page load, so link
+ * preview bots can't consume a slot.
+ */
+export async function joinWithInvite(db: DB, userId: string, token: string) {
+  return db.transaction(async (tx) => {
+    const [event] = await tx.select().from(events).where(eq(events.inviteToken, token));
+    if (!event) throw new DomainError("This invite link is not valid anymore");
+    if (event.inviteExpiresAt < new Date()) throw new DomainError("This invite link has expired");
+
+    const existing = await getMembership(tx as unknown as DB, userId, event.id);
+    if (existing) return { event, alreadyMember: true };
+
+    const [{ n }] = await tx
+      .select({ n: count() })
+      .from(memberships)
+      .where(eq(memberships.eventId, event.id));
+    if (n >= event.inviteMaxMembers) throw new DomainError("This event is full");
+
+    await tx.insert(memberships).values({ userId, eventId: event.id, role: "collaborator" });
+
+    // New members get a claim for every existing "bring your own" item.
+    const perPerson = await tx
+      .select({ id: items.id })
+      .from(items)
+      .where(and(eq(items.eventId, event.id), eq(items.mode, "per_person")));
+    if (perPerson.length) {
+      await tx.insert(claims).values(perPerson.map((i) => ({ itemId: i.id, userId })));
+    }
+
+    await tx.insert(activity).values({
+      eventId: event.id,
+      actorId: userId,
+      entity: "membership",
+      entityId: userId,
+      action: "joined via invite link",
+    });
+    return { event, alreadyMember: false };
+  });
+}
+
+export async function eventsForUser(db: DB, userId: string) {
+  return db
+    .select({ event: events, role: memberships.role })
+    .from(memberships)
+    .innerJoin(events, eq(events.id, memberships.eventId))
+    .where(eq(memberships.userId, userId));
+}

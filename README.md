@@ -1,0 +1,31 @@
+# Tasker
+
+Plan trips and events with friends: shared task/shopping lists, claims, an activity log.
+See [DESIGN.md](DESIGN.md) for the model and scope.
+
+**Status:** accounts, events, shared invite link, per-event roles and the activity log are done.
+Items/claims UI ("my stuff", reassign, done) is next; the tables already exist.
+
+## Run locally
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm test           # domain tests (in-memory Postgres)
+```
+
+With no `DATABASE_URL`, an embedded Postgres (PGlite) stores data in `.data/`. Dev only.
+
+## Deploy (Vercel + Neon)
+
+1. Create a Postgres database at neon.tech and copy its connection string.
+2. Import this repo in Vercel and set `DATABASE_URL` to that string.
+3. Deploy. Migrations in `drizzle/` run automatically on first request.
+
+After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new migration.
+
+## Known limits
+
+- Login throttling is in-memory, so it is per server instance. On serverless it slows
+  guessing but does not strictly cap it. Move it to the database if that matters.
+- Invite token is the only credential for joining: owners can regenerate it at any time.

@@ -1,0 +1,72 @@
+import { desc, eq } from "drizzle-orm";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { getDb } from "@/db";
+import { activity, events, memberships, users } from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import { getMembership } from "@/lib/domain";
+import { regenerateInviteAction } from "../../actions";
+
+export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const user = await requireUser(`/events/${id}`);
+  const db = await getDb();
+  const me = await getMembership(db, user.id, id);
+  if (!me) notFound();
+
+  const [event] = await db.select().from(events).where(eq(events.id, id));
+  const members = await db
+    .select({ username: users.username, role: memberships.role })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(memberships.eventId, id));
+  const feed = await db
+    .select({ at: activity.at, action: activity.action, entity: activity.entity, who: users.username })
+    .from(activity)
+    .leftJoin(users, eq(users.id, activity.actorId))
+    .where(eq(activity.eventId, id))
+    .orderBy(desc(activity.at))
+    .limit(30);
+
+  const h = await headers();
+  const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+
+  return (
+    <>
+      <h1>{event.name}</h1>
+      <p className="muted">{event.date?.toISOString().slice(0, 10)} {event.location}</p>
+
+      <section className="card">
+        <h2>People ({members.length}/{event.inviteMaxMembers})</h2>
+        <ul className="plain">
+          {members.map((m) => (
+            <li key={m.username}>{m.username} <span className="pill">{m.role}</span></li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="card stack">
+        <h2>Invite link</h2>
+        <p className="muted">One link for everyone. Post it in the group chat. Expires {event.inviteExpiresAt.toISOString().slice(0, 10)}.</p>
+        <code className="invite">{origin}/join/{event.inviteToken}</code>
+        {me.role === "owner" && (
+          <form action={regenerateInviteAction}>
+            <input type="hidden" name="eventId" value={id} />
+            <button>Regenerate (old link stops working)</button>
+          </form>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Activity</h2>
+        <ul className="plain">
+          {feed.map((a, i) => (
+            <li key={i} className="muted">
+              {a.at.toISOString().slice(0, 16).replace("T", " ")} · {a.who ?? "someone"} · {a.entity} {a.action}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
