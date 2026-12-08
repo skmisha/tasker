@@ -234,3 +234,13 @@ a.btn:hover { background: var(--green-dark); }
 .here-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 12px; background: #e8f3ea; border-radius: 10px; font-size: 14px; color: #1d4d2b; }
 ul.people li { display: flex; align-items: center; gap: 8px; min-height: 32px; flex-wrap: wrap; }
 ul.people .p-name { overflow-wrap: anywhere; min-width: 0; }
+
+/* ---------- settings ---------- */
+.settings h2 { margin: 0; }
+.settings h3 { margin: 8px 0 0; font-size: 1rem; }
+ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 10px; }
+ol.steps li { counter-increment: step; position: relative; padding-left: 38px; min-height: 28px; line-height: 1.45; }
+ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: #e3ebe5; color: var(--green-dark); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+ol.steps li.done::before { content: "✓"; background: var(--green); color: #fff; }
+ul.bullets { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.settings code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .9em; overflow-wrap: anywhere; }

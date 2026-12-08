@@ -21,15 +21,14 @@ export function TelegramCard({ linked, enabled }: { linked: boolean; enabled: bo
     if (linked) setUrl(undefined);
   }, [linked]);
 
-  if (!enabled) return <p className="muted">Telegram notifications are not set up on this server yet.</p>;
+  if (!enabled) return null; // the page explains how to set it up
 
   return (
     <div className="stack">
       {linked ? (
         <>
           <p>
-            <span className="pill ok-pill">Connected</span> You get a Telegram message when someone hands you an item, removes you from one, edits
-            something you are bringing, or (for owners) when a friend joins.
+            <span className="pill ok-pill">Connected</span> Notifications are on for this account.
           </p>
           <div className="row import-actions">
             <button
@@ -47,7 +46,6 @@ export function TelegramCard({ linked, enabled }: { linked: boolean; enabled: bo
         </>
       ) : (
         <>
-          <p className="muted">Get a message in Telegram when something changes in what you are bringing.</p>
           {url ? (
             <>
               <a className="btn" href={url} target="_blank" rel="noreferrer">Open Telegram and press Start</a>
