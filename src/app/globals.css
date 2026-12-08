@@ -19,3 +19,9 @@ code.invite { display:block; word-break:break-all; background:var(--bg); padding
 ul.plain { list-style:none; padding:0; margin:0; }
 .empty { background:#1d1f24; color:#eee; text-align:center; }
 .empty img { display:block; margin:0 auto; }
+.invite-row { display:flex; gap:8px; align-items:stretch; }
+.invite-row code.invite { flex:1; min-width:0; }
+.icon-btn { display:inline-flex; align-items:center; justify-content:center; width:44px; flex:none; padding:0; background:#fff; color:var(--green); border:1px solid var(--line); }
+.icon-btn[data-state="copied"] { background:var(--green); color:#fff; border-color:var(--green); }
+.icon-btn[data-state="failed"] { color:#b3261e; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }

@@ -5,6 +5,7 @@ import { activity, events, memberships, users } from "@/db/schema";
 import { appOrigin, requireUser } from "@/lib/auth";
 import { getMembership } from "@/lib/domain";
 import { regenerateInviteAction } from "../../actions";
+import { CopyButton } from "../../copy-button";
 
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -46,7 +47,10 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       <section className="card stack">
         <h2>Invite link</h2>
         <p className="muted">One link for everyone. Post it in the group chat. Expires {event.inviteExpiresAt.toISOString().slice(0, 10)}.</p>
-        <code className="invite">{origin}/join/{event.inviteToken}</code>
+        <div className="invite-row">
+          <code className="invite">{origin}/join/{event.inviteToken}</code>
+          <CopyButton text={`${origin}/join/${event.inviteToken}`} />
+        </div>
         {me.role === "owner" && (
           <form action={regenerateInviteAction}>
             <input type="hidden" name="eventId" value={id} />
