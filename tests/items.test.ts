@@ -1,0 +1,119 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { eq } from "drizzle-orm";
+
+process.env.DATABASE_MEMORY = "1";
+delete process.env.DATABASE_URL;
+
+import { getDb } from "@/db";
+import { activity, claims } from "@/db/schema";
+import * as d from "@/lib/domain";
+import * as it from "@/lib/items";
+
+async function setup() {
+  const db = await getDb();
+  const tag = Math.random().toString(36).slice(2, 8);
+  const owner = await d.signup(db, `o${tag}`, "password-1");
+  const bob = await d.signup(db, `b${tag}`, "password-2");
+  const outsider = await d.signup(db, `x${tag}`, "password-3");
+  const ev = await d.createEvent(db, owner.id, { name: "Trip" });
+  await d.joinWithInvite(db, bob.id, ev.inviteToken);
+  return { db, owner, bob, outsider, ev };
+}
+
+test("single item: take, conflict, reassign, done, release", async () => {
+  const { db, owner, bob, outsider, ev } = await setup();
+  const stove = await it.addItem(db, owner.id, ev.id, { title: "Stove", type: "buy" });
+  await assert.rejects(it.addItem(db, outsider.id, ev.id, { title: "Hack" }), /not part/);
+
+  const c = await it.takeItem(db, owner.id, stove.id);
+  await assert.rejects(it.takeItem(db, bob.id, stove.id), /Already taken/);
+
+  const moved = await it.reassignClaim(db, bob.id, c.id, bob.id); // any member can reassign
+  assert.equal(moved.userId, bob.id);
+  await assert.rejects(it.reassignClaim(db, bob.id, c.id, outsider.id), /not part/);
+
+  await assert.rejects(it.setClaimDone(db, outsider.id, c.id, true), /not part/);
+  const done = await it.setClaimDone(db, bob.id, c.id, true);
+  assert.equal(done.status, "done");
+  const [row] = (await it.itemsWithClaims(db, ev.id)).filter((r) => r.item.id === stove.id);
+  assert.equal(row.status, "done");
+
+  // moving a done claim reopens it
+  const back = await it.reassignClaim(db, owner.id, c.id, owner.id);
+  assert.equal(back.status, "todo");
+
+  await it.releaseClaim(db, owner.id, c.id);
+  assert.equal((await it.itemsWithClaims(db, ev.id)).find((r) => r.item.id === stove.id)!.status, "unclaimed");
+
+  const acts = await db.select().from(activity).where(eq(activity.eventId, ev.id));
+  for (const a of ["added", "taken", "reassigned", "done", "released"]) assert.ok(acts.some((x) => x.action === a), a);
+});
+
+test("per_person: everyone gets a claim, late joiners too, own done only", async () => {
+  const { db, owner, bob, ev } = await setup();
+  const tent = await it.addItem(db, owner.id, ev.id, { title: "Tent", mode: "per_person" });
+  const cs = await db.select().from(claims).where(eq(claims.itemId, tent.id));
+  assert.equal(cs.length, 2);
+
+  const bobs = cs.find((c) => c.userId === bob.id)!;
+  await assert.rejects(it.reassignClaim(db, owner.id, bobs.id, owner.id), /their own/);
+  await it.setClaimDone(db, bob.id, bobs.id, true);
+  const mine = cs.find((c) => c.userId === owner.id)!;
+  await assert.rejects(it.setClaimDone(db, bob.id, mine.id, true), /holder or the owner/);
+  await it.setClaimDone(db, owner.id, bobs.id, false); // owner may
+
+  const late = await d.signup(db, `l${Math.random().toString(36).slice(2, 8)}`, "password-4");
+  await d.joinWithInvite(db, late.id, ev.inviteToken);
+  assert.equal((await db.select().from(claims).where(eq(claims.itemId, tent.id))).length, 3);
+  assert.equal((await it.itemsWithClaims(db, ev.id))[0].status, "claimed");
+});
+
+test("quantity: partial coverage, cap, merge on reassign", async () => {
+  const { db, owner, bob, ev } = await setup();
+  const water = await it.addItem(db, owner.id, ev.id, { title: "Water", type: "buy", mode: "quantity", quantityTotal: 12 });
+  await assert.rejects(it.addItem(db, owner.id, ev.id, { title: "Bad", mode: "quantity", quantityTotal: 0 }), /at least 1/);
+  const status = async () => (await it.itemsWithClaims(db, ev.id)).find((r) => r.item.id === water.id)!.status;
+
+  assert.equal(await status(), "unclaimed");
+  const a = await it.takeItem(db, owner.id, water.id, 4);
+  assert.equal(await status(), "partial");
+  await assert.rejects(it.takeItem(db, bob.id, water.id, 9), /Only 8 left/);
+  const b = await it.takeItem(db, bob.id, water.id, 8);
+  assert.equal(await status(), "claimed");
+  await assert.rejects(it.takeItem(db, bob.id, water.id, 1), /fully covered/);
+
+  const merged = await it.reassignClaim(db, owner.id, a.id, bob.id);
+  assert.equal(merged.quantity, 12);
+  assert.equal(merged.id, b.id);
+  assert.equal((await db.select().from(claims).where(eq(claims.itemId, water.id))).length, 1);
+});
+
+test("concurrent take of a single item: exactly one winner", async () => {
+  const { db, owner, bob, ev } = await setup();
+  const item = await it.addItem(db, owner.id, ev.id, { title: "Cooler" });
+  const res = await Promise.allSettled([it.takeItem(db, owner.id, item.id), it.takeItem(db, bob.id, item.id)]);
+  assert.equal(res.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal((await db.select().from(claims).where(eq(claims.itemId, item.id))).length, 1);
+});
+
+test("update/delete rules and cascade", async () => {
+  const { db, owner, bob, ev } = await setup();
+  const item = await it.addItem(db, owner.id, ev.id, { title: "Pot" });
+  const c = await it.takeItem(db, bob.id, item.id);
+  assert.equal((await it.updateItem(db, bob.id, item.id, { title: "Big pot", notes: "5L" })).title, "Big pot");
+  await assert.rejects(it.updateItem(db, bob.id, item.id, { title: " " }), /required/);
+  await assert.rejects(it.deleteItem(db, bob.id, item.id), /Only the owner/);
+  await it.deleteItem(db, owner.id, item.id);
+  assert.equal((await db.select().from(claims).where(eq(claims.id, c.id))).length, 0);
+});
+
+test("camping template", async () => {
+  const { db, owner, bob, ev } = await setup();
+  await it.addCampingTemplate(db, owner.id, ev.id);
+  const all = await it.itemsWithClaims(db, ev.id);
+  assert.equal(all.length, it.CAMPING_TEMPLATE.length);
+  const perPerson = all.filter((r) => r.item.mode === "per_person");
+  assert.ok(perPerson.length >= 4);
+  assert.ok(perPerson.every((r) => r.claims.some((c) => c.userId === bob.id)));
+});

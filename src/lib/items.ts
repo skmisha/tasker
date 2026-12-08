@@ -1,0 +1,237 @@
+import { and, eq } from "drizzle-orm";
+import type { DB } from "@/db";
+import { activity, claims, items, memberships } from "@/db/schema";
+import { DomainError, getMembership } from "./domain";
+
+type Tx = DB;
+export type ItemType = "task" | "buy";
+export type ItemMode = "single" | "per_person" | "quantity";
+export type ItemRow = typeof items.$inferSelect;
+export type ClaimRow = typeof claims.$inferSelect;
+
+export type ItemStatus = "unclaimed" | "partial" | "claimed" | "done";
+
+/** Derived, never stored. */
+export function itemStatus(item: Pick<ItemRow, "mode" | "quantityTotal">, cs: Pick<ClaimRow, "quantity" | "status">[]): ItemStatus {
+  if (cs.length === 0) return "unclaimed";
+  if (item.mode === "quantity") {
+    const covered = cs.reduce((n, c) => n + c.quantity, 0);
+    if (covered < (item.quantityTotal ?? 1)) return "partial";
+  }
+  return cs.every((c) => c.status === "done") ? "done" : "claimed";
+}
+
+async function requireMember(tx: Tx, userId: string, eventId: string) {
+  const m = await getMembership(tx, userId, eventId);
+  if (!m) throw new DomainError("You are not part of this event");
+  return m;
+}
+
+/** Locks the item row so concurrent "take it" taps can't both win. */
+async function lockItem(tx: Tx, itemId: string) {
+  const [item] = await tx.select().from(items).where(eq(items.id, itemId)).for("update");
+  if (!item) throw new DomainError("Item not found");
+  return item;
+}
+
+async function claimWithItem(tx: Tx, claimId: string) {
+  const [c] = await tx.select().from(claims).where(eq(claims.id, claimId));
+  if (!c) throw new DomainError("Claim not found");
+  const item = await lockItem(tx, c.itemId);
+  // Re-read after the lock: another transaction may have changed or removed it.
+  const [fresh] = await tx.select().from(claims).where(eq(claims.id, claimId));
+  if (!fresh) throw new DomainError("Claim not found");
+  return { claim: fresh, item };
+}
+
+export async function addItem(
+  db: DB,
+  actorId: string,
+  eventId: string,
+  input: { title: string; type?: ItemType; mode?: ItemMode; quantityTotal?: number | null; notes?: string | null },
+) {
+  const title = input.title.trim();
+  if (!title) throw new DomainError("Title is required");
+  if (title.length > 120) throw new DomainError("Title is too long");
+  const mode = input.mode ?? "single";
+  const quantityTotal = mode === "quantity" ? Math.trunc(input.quantityTotal ?? 0) : null;
+  if (mode === "quantity" && !(quantityTotal! >= 1)) throw new DomainError("Quantity must be at least 1");
+
+  return db.transaction(async (tx) => {
+    await requireMember(tx as Tx, actorId, eventId);
+    const [item] = await tx
+      .insert(items)
+      .values({ eventId, title, type: input.type ?? "task", mode, quantityTotal, notes: input.notes?.trim() || null })
+      .returning();
+    if (mode === "per_person") {
+      const members = await tx.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.eventId, eventId));
+      await tx.insert(claims).values(members.map((m) => ({ itemId: item.id, userId: m.userId })));
+    }
+    await tx.insert(activity).values({
+      eventId, actorId, entity: "item", entityId: item.id, action: "added",
+      after: { title, type: item.type, mode, quantityTotal },
+    });
+    return item;
+  });
+}
+
+export async function updateItem(db: DB, actorId: string, itemId: string, input: { title?: string; notes?: string | null }) {
+  return db.transaction(async (tx) => {
+    const item = await lockItem(tx as Tx, itemId);
+    await requireMember(tx as Tx, actorId, item.eventId);
+    const title = input.title === undefined ? item.title : input.title.trim();
+    if (!title) throw new DomainError("Title is required");
+    const notes = input.notes === undefined ? item.notes : input.notes?.trim() || null;
+    const [updated] = await tx.update(items).set({ title, notes }).where(eq(items.id, itemId)).returning();
+    await tx.insert(activity).values({
+      eventId: item.eventId, actorId, entity: "item", entityId: itemId, action: "updated",
+      before: { title: item.title, notes: item.notes }, after: { title, notes },
+    });
+    return updated;
+  });
+}
+
+/** Owner only. */
+export async function deleteItem(db: DB, actorId: string, itemId: string) {
+  return db.transaction(async (tx) => {
+    const item = await lockItem(tx as Tx, itemId);
+    const m = await requireMember(tx as Tx, actorId, item.eventId);
+    if (m.role !== "owner") throw new DomainError("Only the owner can delete items");
+    await tx.insert(activity).values({
+      eventId: item.eventId, actorId, entity: "item", entityId: itemId, action: "deleted",
+      before: { title: item.title },
+    });
+    await tx.delete(items).where(eq(items.id, itemId));
+  });
+}
+
+/** "I'll take it". single: only if free. quantity: claim part of what is left. per_person: re-add yourself. */
+export async function takeItem(db: DB, actorId: string, itemId: string, quantity = 1) {
+  return db.transaction(async (tx) => {
+    const item = await lockItem(tx as Tx, itemId);
+    await requireMember(tx as Tx, actorId, item.eventId);
+    const existing = await tx.select().from(claims).where(eq(claims.itemId, itemId));
+    const mine = existing.find((c) => c.userId === actorId);
+
+    let claim: ClaimRow;
+    if (item.mode === "single") {
+      if (existing.length) throw new DomainError("Already taken. Ask to reassign it instead.");
+      [claim] = await tx.insert(claims).values({ itemId, userId: actorId }).returning();
+    } else if (item.mode === "per_person") {
+      if (mine) throw new DomainError("You already have this one");
+      [claim] = await tx.insert(claims).values({ itemId, userId: actorId }).returning();
+    } else {
+      const qty = Math.trunc(quantity);
+      const left = (item.quantityTotal ?? 0) - existing.reduce((n, c) => n + c.quantity, 0);
+      if (!(qty >= 1)) throw new DomainError("Quantity must be at least 1");
+      if (qty > left) throw new DomainError(left > 0 ? `Only ${left} left to cover` : "Already fully covered");
+      if (mine) {
+        [claim] = await tx.update(claims).set({ quantity: mine.quantity + qty, status: "todo" }).where(eq(claims.id, mine.id)).returning();
+      } else {
+        [claim] = await tx.insert(claims).values({ itemId, userId: actorId, quantity: qty }).returning();
+      }
+    }
+    await tx.insert(activity).values({
+      eventId: item.eventId, actorId, entity: "claim", entityId: claim.id, action: "taken",
+      before: mine ? { quantity: mine.quantity } : null, after: { itemId, title: item.title, quantity: claim.quantity },
+    });
+    return claim;
+  });
+}
+
+/** Give up a claim: the holder or the owner. */
+export async function releaseClaim(db: DB, actorId: string, claimId: string) {
+  return db.transaction(async (tx) => {
+    const { claim, item } = await claimWithItem(tx as Tx, claimId);
+    const m = await requireMember(tx as Tx, actorId, item.eventId);
+    if (claim.userId !== actorId && m.role !== "owner") throw new DomainError("Only the holder or the owner can release this");
+    await tx.delete(claims).where(eq(claims.id, claimId));
+    await tx.insert(activity).values({
+      eventId: item.eventId, actorId, entity: "claim", entityId: claimId, action: "released",
+      before: { itemId: item.id, title: item.title, userId: claim.userId, quantity: claim.quantity },
+    });
+  });
+}
+
+/** Hand a claim to another member. Any member can do it; reassigning is meant to be easy. */
+export async function reassignClaim(db: DB, actorId: string, claimId: string, toUserId: string) {
+  return db.transaction(async (tx) => {
+    const { claim, item } = await claimWithItem(tx as Tx, claimId);
+    await requireMember(tx as Tx, actorId, item.eventId);
+    await requireMember(tx as Tx, toUserId, item.eventId).catch(() => {
+      throw new DomainError("That person is not part of this event");
+    });
+    if (item.mode === "per_person") throw new DomainError("Everyone brings their own of this one");
+    if (toUserId === claim.userId) return claim;
+
+    const [theirs] = await tx.select().from(claims).where(and(eq(claims.itemId, item.id), eq(claims.userId, toUserId)));
+    let result: ClaimRow;
+    if (theirs) {
+      // Merge into the claim they already hold.
+      [result] = await tx.update(claims).set({ quantity: theirs.quantity + claim.quantity, status: "todo" }).where(eq(claims.id, theirs.id)).returning();
+      await tx.delete(claims).where(eq(claims.id, claim.id));
+    } else {
+      [result] = await tx.update(claims).set({ userId: toUserId, status: "todo" }).where(eq(claims.id, claim.id)).returning();
+    }
+    await tx.insert(activity).values({
+      eventId: item.eventId, actorId, entity: "claim", entityId: result.id, action: "reassigned",
+      before: { itemId: item.id, title: item.title, userId: claim.userId }, after: { userId: toUserId },
+    });
+    return result;
+  });
+}
+
+/** Mark done / not done: the holder or the owner. */
+export async function setClaimDone(db: DB, actorId: string, claimId: string, done: boolean) {
+  return db.transaction(async (tx) => {
+    const { claim, item } = await claimWithItem(tx as Tx, claimId);
+    const m = await requireMember(tx as Tx, actorId, item.eventId);
+    if (claim.userId !== actorId && m.role !== "owner") throw new DomainError("Only the holder or the owner can change this");
+    const status = done ? "done" : "todo";
+    if (claim.status === status) return claim;
+    const [updated] = await tx.update(claims).set({ status }).where(eq(claims.id, claimId)).returning();
+    await tx.insert(activity).values({
+      eventId: item.eventId, actorId, entity: "claim", entityId: claimId, action: done ? "done" : "reopened",
+      before: { status: claim.status }, after: { status, itemId: item.id, title: item.title, userId: claim.userId },
+    });
+    return updated;
+  });
+}
+
+export const CAMPING_TEMPLATE: { title: string; type: ItemType; mode: ItemMode; quantityTotal?: number }[] = [
+  { title: "Tent", type: "buy", mode: "per_person" },
+  { title: "Sleeping bag", type: "buy", mode: "per_person" },
+  { title: "Sleeping mat", type: "buy", mode: "per_person" },
+  { title: "Beer", type: "buy", mode: "per_person" },
+  { title: "Headlamp", type: "buy", mode: "per_person" },
+  { title: "Book the campsite", type: "task", mode: "single" },
+  { title: "Gas stove", type: "buy", mode: "single" },
+  { title: "Gas canister", type: "buy", mode: "single" },
+  { title: "Cooking pot", type: "buy", mode: "single" },
+  { title: "Cooler / ice", type: "buy", mode: "single" },
+  { title: "First-aid kit", type: "buy", mode: "single" },
+  { title: "Plan the food", type: "task", mode: "single" },
+  { title: "Drinking water (litres)", type: "buy", mode: "quantity", quantityTotal: 12 },
+  { title: "Firewood (bundles)", type: "buy", mode: "quantity", quantityTotal: 4 },
+];
+
+export async function addCampingTemplate(db: DB, actorId: string, eventId: string) {
+  for (const t of CAMPING_TEMPLATE) {
+    await addItem(db, actorId, eventId, t);
+  }
+}
+
+export async function itemsWithClaims(db: DB, eventId: string) {
+  const rows = await db.select().from(items).where(eq(items.eventId, eventId)).orderBy(items.createdAt, items.id);
+  if (!rows.length) return [];
+  const cs = await db
+    .select({ claim: claims })
+    .from(claims)
+    .innerJoin(items, eq(items.id, claims.itemId))
+    .where(eq(items.eventId, eventId));
+  return rows.map((item) => {
+    const mine = cs.map((c) => c.claim).filter((c) => c.itemId === item.id);
+    return { item, claims: mine, status: itemStatus(item, mine) };
+  });
+}
+
