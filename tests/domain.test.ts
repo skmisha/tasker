@@ -15,6 +15,9 @@ test("signup/login/session", async () => {
   assert.equal(u.username, "alice");
   await assert.rejects(d.signup(db, "alice", "correct horse"), /taken/);
   await assert.rejects(d.signup(db, "bob", "short"), /8 characters/);
+  await assert.rejects(d.signup(db, "bob@gmail.com", "long-enough-1"), /not allowed: @/);
+  await assert.rejects(d.signup(db, "bo b", "long-enough-1"), /not allowed: space/);
+  await assert.rejects(d.signup(db, "ab", "long-enough-1"), /3-32/);
   await assert.rejects(d.checkLogin(db, "alice", "wrong password"), /Wrong/);
   await assert.rejects(d.checkLogin(db, "nobody", "whatever1"), /Wrong/);
   const again = await d.checkLogin(db, "ALICE", "correct horse");

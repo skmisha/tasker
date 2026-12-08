@@ -12,7 +12,11 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next: strin
   return (
     <form action={action} className="card stack">
       <input type="hidden" name="next" value={next} />
-      <label>Username<input name="username" autoComplete="username" required /></label>
+      <label>
+        Username
+        <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+        {mode === "signup" && <span className="muted">3-32 characters: letters, digits, _ . - (not an email address)</span>}
+      </label>
       <label>
         Password
         <input

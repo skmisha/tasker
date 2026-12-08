@@ -17,8 +17,11 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export async function signup(db: DB, username: string, password: string) {
   const name = username.trim().toLowerCase();
-  if (!/^[a-z0-9_.-]{3,32}$/.test(name)) {
-    throw new DomainError("Username: 3-32 chars, letters, digits, _ . -");
+  if (name.length < 3 || name.length > 32) throw new DomainError("Username must be 3-32 characters");
+  const bad = [...new Set(name.replace(/[a-z0-9_.-]/g, ""))];
+  if (bad.length) {
+    const shown = bad.map((c) => (c === " " ? "space" : c)).join(" ");
+    throw new DomainError(`Username can only use letters, digits, _ . - (not allowed: ${shown}). Email addresses don't work.`);
   }
   if (password.length < 8) throw new DomainError("Password must be at least 8 characters");
   const passwordHash = await hash(password);
