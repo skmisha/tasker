@@ -15,14 +15,14 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 // ---- users & sessions ----------------------------------------------------
 
-export async function signup(db: DB, username: string, password: string) {
-  const name = username.trim().toLowerCase();
-  if (name.length < 3 || name.length > 32) throw new DomainError("Username must be 3-32 characters");
-  const bad = [...new Set(name.replace(/[a-z0-9_.-]/g, ""))];
-  if (bad.length) {
-    const shown = bad.map((c) => (c === " " ? "space" : c)).join(" ");
-    throw new DomainError(`Username can only use letters, digits, _ . - (not allowed: ${shown}). Email addresses don't work.`);
-  }
+// The login name is the person's email address. It is stored in users.username (lowercased),
+// which also keeps accounts created before this change working. Ownership of the address is not verified.
+export const normalizeLogin = (v: string) => v.trim().toLowerCase();
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function signup(db: DB, email: string, password: string) {
+  const name = normalizeLogin(email);
+  if (name.length > 254 || !EMAIL.test(name)) throw new DomainError("Enter a valid email address");
   if (password.length < 8) throw new DomainError("Password must be at least 8 characters");
   const passwordHash = await hash(password);
   const [user] = await db
@@ -30,7 +30,7 @@ export async function signup(db: DB, username: string, password: string) {
     .values({ username: name, passwordHash })
     .onConflictDoNothing()
     .returning();
-  if (!user) throw new DomainError("Username is taken");
+  if (!user) throw new DomainError("An account with this email already exists. Log in instead.");
   return user;
 }
 
@@ -38,10 +38,10 @@ export async function checkLogin(db: DB, username: string, password: string) {
   const [user] = await db
     .select()
     .from(users)
-    .where(eq(users.username, username.trim().toLowerCase()));
+    .where(eq(users.username, normalizeLogin(username)));
   // Always verify against some hash so timing doesn't reveal whether the user exists.
   const ok = await verify(user?.passwordHash ?? DUMMY_HASH, password).catch(() => false);
-  if (!user || !ok) throw new DomainError("Wrong username or password");
+  if (!user || !ok) throw new DomainError("Wrong email or password");
   return user;
 }
 

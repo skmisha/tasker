@@ -1,6 +1,7 @@
 # Tasker
 
 Plan trips and events with friends: shared task/shopping lists, claims, an activity log.
+People log in with their email address (not verified, so there is no password reset by email yet).
 See [DESIGN.md](DESIGN.md) for the model and scope.
 
 **Status:** accounts, events, shared invite link, per-event roles and the activity log are done.

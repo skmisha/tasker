@@ -13,9 +13,9 @@ import * as it from "@/lib/items";
 async function setup() {
   const db = await getDb();
   const tag = Math.random().toString(36).slice(2, 8);
-  const owner = await d.signup(db, `o${tag}`, "password-1");
-  const bob = await d.signup(db, `b${tag}`, "password-2");
-  const outsider = await d.signup(db, `x${tag}`, "password-3");
+  const owner = await d.signup(db, `o${tag}@example.com`, "password-1");
+  const bob = await d.signup(db, `b${tag}@example.com`, "password-2");
+  const outsider = await d.signup(db, `x${tag}@example.com`, "password-3");
   const ev = await d.createEvent(db, owner.id, { name: "Trip" });
   await d.joinWithInvite(db, bob.id, ev.inviteToken);
   return { db, owner, bob, outsider, ev };
@@ -63,7 +63,7 @@ test("per_person: everyone gets a claim, late joiners too, own done only", async
   await assert.rejects(it.setClaimDone(db, bob.id, mine.id, true), /holder or the owner/);
   await it.setClaimDone(db, owner.id, bobs.id, false); // owner may
 
-  const late = await d.signup(db, `l${Math.random().toString(36).slice(2, 8)}`, "password-4");
+  const late = await d.signup(db, `l${Math.random().toString(36).slice(2, 8)}@example.com`, "password-4");
   await d.joinWithInvite(db, late.id, ev.inviteToken);
   assert.equal((await db.select().from(claims).where(eq(claims.itemId, tent.id))).length, 3);
   assert.equal((await it.itemsWithClaims(db, ev.id))[0].status, "claimed");

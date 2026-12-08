@@ -23,7 +23,7 @@ export async function signupAction(_: FormState, f: FormData): Promise<FormState
 }
 
 export async function loginAction(_: FormState, f: FormData): Promise<FormState> {
-  const username = str(f, "username").trim().toLowerCase();
+  const username = d.normalizeLogin(str(f, "username"));
   if (throttled(`login:${username}`)) return { error: "Too many attempts. Try again in a few minutes." };
   try {
     const user = await d.checkLogin(await getDb(), username, str(f, "password"));

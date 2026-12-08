@@ -11,16 +11,16 @@ import * as d from "@/lib/domain";
 
 test("signup/login/session", async () => {
   const db = await getDb();
-  const u = await d.signup(db, "Alice", "correct horse");
-  assert.equal(u.username, "alice");
-  await assert.rejects(d.signup(db, "alice", "correct horse"), /taken/);
-  await assert.rejects(d.signup(db, "bob", "short"), /8 characters/);
-  await assert.rejects(d.signup(db, "bob@gmail.com", "long-enough-1"), /not allowed: @/);
-  await assert.rejects(d.signup(db, "bo b", "long-enough-1"), /not allowed: space/);
-  await assert.rejects(d.signup(db, "ab", "long-enough-1"), /3-32/);
-  await assert.rejects(d.checkLogin(db, "alice", "wrong password"), /Wrong/);
-  await assert.rejects(d.checkLogin(db, "nobody", "whatever1"), /Wrong/);
-  const again = await d.checkLogin(db, "ALICE", "correct horse");
+  const u = await d.signup(db, "Alice@Example.com", "correct horse");
+  assert.equal(u.username, "alice@example.com");
+  await assert.rejects(d.signup(db, "alice@example.com", "correct horse"), /already exists/);
+  await assert.rejects(d.signup(db, "bob@example.com", "short"), /8 characters/);
+  for (const bad of ["bob", "bob@", "@example.com", "bo b@example.com", "bob@example"]) {
+    await assert.rejects(d.signup(db, bad, "long-enough-1"), /valid email/, bad);
+  }
+  await assert.rejects(d.checkLogin(db, "alice@example.com", "wrong password"), /Wrong email/);
+  await assert.rejects(d.checkLogin(db, "nobody@example.com", "whatever1"), /Wrong email/);
+  const again = await d.checkLogin(db, "ALICE@EXAMPLE.COM", "correct horse");
   const { token } = await d.createSession(db, again.id);
   assert.equal((await d.userForSession(db, token))?.id, u.id);
   await d.destroySession(db, token);
@@ -29,7 +29,7 @@ test("signup/login/session", async () => {
 
 test("event creation, invite join, per_person claims, caps, revoke", async () => {
   const db = await getDb();
-  const owner = await d.signup(db, "owner1", "password-1");
+  const owner = await d.signup(db, "owner1@example.com", "password-1");
   const ev = await d.createEvent(db, owner.id, { name: "Camping" });
   assert.equal((await d.getMembership(db, owner.id, ev.id))?.role, "owner");
 
@@ -38,7 +38,7 @@ test("event creation, invite join, per_person claims, caps, revoke", async () =>
     .values({ eventId: ev.id, title: "Tent", mode: "per_person" })
     .returning();
 
-  const bob = await d.signup(db, "bob1", "password-2");
+  const bob = await d.signup(db, "bob1@example.com", "password-2");
   const r = await d.joinWithInvite(db, bob.id, ev.inviteToken);
   assert.equal(r.alreadyMember, false);
   assert.equal((await d.getMembership(db, bob.id, ev.id))?.role, "collaborator");
@@ -59,7 +59,7 @@ test("event creation, invite join, per_person claims, caps, revoke", async () =>
   await assert.rejects(d.regenerateInvite(db, bob.id, ev.id), /Only the owner/);
   const fresh = await d.regenerateInvite(db, owner.id, ev.id);
   assert.notEqual(fresh.inviteToken, ev.inviteToken);
-  const carol = await d.signup(db, "carol1", "password-3");
+  const carol = await d.signup(db, "carol1@example.com", "password-3");
   await assert.rejects(d.joinWithInvite(db, carol.id, ev.inviteToken), /not valid/);
 
   // expiry
