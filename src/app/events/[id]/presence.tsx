@@ -4,7 +4,7 @@ import * as DM from "@radix-ui/react-dropdown-menu";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { setIconAction } from "../../item-actions";
 import { Avatar } from "../../avatar";
-import { ICONS, iconBg } from "@/lib/icons";
+import { ICONS, iconSrc } from "@/lib/icons";
 
 /**
  * Who is looking at the event right now. AutoRefresh pushes each answer of the 5 s check in here;
@@ -24,6 +24,8 @@ function useHere(initial: string[]) {
     () => initial,
   );
 }
+
+const ICON_NAME: Record<string, string> = Object.fromEntries(ICONS.map((i, n) => [i, ["fox", "bear", "owl", "wolf", "deer", "frog", "hedgehog", "rabbit", "raccoon", "penguin", "octopus", "butterfly", "turtle", "lion", "tiger", "panda", "koala", "unicorn", "bee", "eagle", "whale", "shark", "dinosaur", "ladybug"][n]]));
 
 type Member = { userId: string; name: string; role: string; icon: string | null };
 
@@ -79,7 +81,7 @@ function IconPicker({ eventId, icon, taken, meId, on }: { eventId: string; icon:
   return (
     <DM.Root>
       <DM.Trigger asChild>
-        <button type="button" className="avatar-btn" aria-label={`Your icon ${icon ?? ""}. Change it`} title="Change your icon" disabled={pending}>
+        <button type="button" className="avatar-btn" aria-label={`Your icon: ${ICON_NAME[icon ?? ""] ?? "none"}. Change it`} title="Change your icon" disabled={pending}>
           <Avatar icon={icon} size={32} on={on} />
         </button>
       </DM.Trigger>
@@ -94,11 +96,12 @@ function IconPicker({ eventId, icon, taken, meId, on }: { eventId: string; icon:
                   key={i}
                   disabled={Boolean(other)}
                   className={`icon-opt${i === icon ? " sel" : ""}`}
-                  aria-label={other ? `${i} (taken)` : i}
-                  style={{ background: iconBg(i) }}
+                  aria-label={other ? `${ICON_NAME[i]} (taken)` : ICON_NAME[i]}
+                  data-icon={i}
                   onSelect={() => start(async () => setErr((await setIconAction({ eventId, icon: i })).error))}
                 >
-                  {i}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={iconSrc(i) ?? ""} alt="" width={40} height={40} draggable={false} />
                 </DM.Item>
               );
             })}

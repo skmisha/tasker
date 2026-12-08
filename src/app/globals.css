@@ -120,7 +120,8 @@ button.check::after { content: ""; position: absolute; inset: -9px; } /* 46px hi
 .check.on, .check.on:hover:not(:disabled) { background: var(--green); border-color: var(--green); }
 .check.dashed { border-style: dashed; border-color: #c3ccc5; }
 .check.static { cursor: default; }
-.avatar { width: 28px; height: 28px; border-radius: 50%; background: #e3ebe5; line-height: 1; display: inline-flex; align-items: center; justify-content: center; position: relative; flex: none; vertical-align: middle; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; background: #fdf3e3; line-height: 1; display: inline-flex; align-items: center; justify-content: center; position: relative; flex: none; vertical-align: middle; overflow: visible; }
+.avatar > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
 .row-item.s-done .body { opacity: .75; }
 
 button.sm { padding: 6px 14px; min-height: 40px; font-size: 15px; }
@@ -255,8 +256,9 @@ ul.bullets { margin: 0; padding-left: 20px; display: flex; flex-direction: colum
 .avatar-btn:hover:not(:disabled) { background: #eef5ef; }
 .icon-grid { padding: 10px; width: min(300px, calc(100vw - 24px)); }
 .icon-grid-title { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
-.icon-grid-items { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.icon-opt { height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; border: 2px solid transparent; outline: none; user-select: none; }
+.icon-grid-items { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.icon-opt > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.icon-opt { aspect-ratio: 1; width: 100%; border-radius: 50%; overflow: hidden; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; border: 2px solid transparent; outline: none; user-select: none; }
 .icon-opt[data-highlighted] { border-color: var(--green); }
 .icon-opt.sel { border-color: var(--green-dark); }
 .icon-opt[data-disabled] { opacity: .25; cursor: not-allowed; }

@@ -1,6 +1,13 @@
 /** Member icons. Inside one event every member has a different one. Plain emoji: no assets, crisp on every screen. */
 export const ICONS = ["🦊", "🐻", "🦉", "🐺", "🦌", "🐸", "🦔", "🐇", "🦝", "🐧", "🐙", "🦋", "🐢", "🦁", "🐯", "🐼", "🐨", "🦄", "🐝", "🦅", "🐳", "🦈", "🦖", "🐞"] as const;
 
+/** File name of each icon's drawing in /public/avatars, in the same order as ICONS. Drawn with Higgsfield (Recraft V4.1 vector). */
+const SLUGS = ["fox", "bear", "owl", "wolf", "deer", "frog", "hedgehog", "rabbit", "raccoon", "penguin", "octopus", "butterfly", "turtle", "lion", "tiger", "panda", "koala", "unicorn", "bee", "eagle", "whale", "shark", "dino", "ladybug"];
+export const iconSrc = (icon: string | null | undefined) => {
+  const i = (ICONS as readonly string[]).indexOf(icon ?? "");
+  return i < 0 ? null : `/avatars/${SLUGS[i]}.svg`;
+};
+
 export const isIcon = (v: unknown): v is string => typeof v === "string" && (ICONS as readonly string[]).includes(v);
 
 /** Soft background colour, stable per icon. */

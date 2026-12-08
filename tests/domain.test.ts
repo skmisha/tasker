@@ -190,3 +190,13 @@ test("migration 0005 gives existing members distinct icons per event, in joining
   assert.deepEqual(r.rows.map((x) => x.icon), ["🦊", "🐻", "🦉", "🦊"]);
   await assert.rejects(pg.exec(`UPDATE memberships SET icon = '🦊' WHERE user_id = '${U(2)}' AND event_id = '${E(1)}'`), /unique|duplicate/i);
 });
+
+test("every member icon has a drawing, all different, all real files", async () => {
+  const { ICONS, iconSrc } = await import("@/lib/icons");
+  const fs = await import("node:fs");
+  const srcs = ICONS.map((i) => iconSrc(i));
+  assert.ok(srcs.every((s) => s && fs.existsSync(`public${s}`) && fs.statSync(`public${s}`).size > 1000), "files exist");
+  assert.equal(new Set(srcs).size, ICONS.length);
+  assert.equal(iconSrc("💩"), null);
+  assert.equal(iconSrc(null), null);
+});
