@@ -1,27 +1,22 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { DomainError } from "@/lib/domain";
 import * as it from "@/lib/items";
 
-const str = (f: FormData, k: string) => String(f.get(k) ?? "");
+export type ActionResult = { error?: string };
+type Db = Awaited<ReturnType<typeof getDb>>;
 
-/** Only ever redirect back into this event's page, keeping the current filter. */
-function backUrl(f: FormData, extra?: Record<string, string>) {
-  const eventId = str(f, "eventId");
-  const view = str(f, "view");
-  const q = new URLSearchParams();
-  if (["mine", "open"].includes(view)) q.set("view", view);
-  for (const [k, v] of Object.entries(extra ?? {})) q.set(k, v);
-  const qs = q.toString();
-  return `/events/${encodeURIComponent(eventId)}${qs ? `?${qs}` : ""}`;
-}
-
-async function run(f: FormData, fn: (userId: string, db: Awaited<ReturnType<typeof getDb>>) => Promise<unknown>) {
-  const eventId = str(f, "eventId");
-  const user = await requireUser(`/events/${eventId}`);
+/**
+ * Every item action returns {error?} instead of redirecting, so the page stays where it is
+ * (scroll position, open menus) and the RSC payload is refreshed in place.
+ * Arguments come from the browser, so they are coerced here, not trusted.
+ */
+async function run(eventId: unknown, fn: (userId: string, db: Db) => Promise<unknown>): Promise<ActionResult> {
+  const id = String(eventId ?? "");
+  const user = await requireUser(`/events/${id}`);
   let error: string | undefined;
   try {
     await fn(user.id, await getDb());
@@ -29,48 +24,55 @@ async function run(f: FormData, fn: (userId: string, db: Awaited<ReturnType<type
     if (e instanceof DomainError) error = e.message;
     else throw e;
   }
-  redirect(backUrl(f, error ? { error } : undefined));
+  // Refresh even on error: a stale screen ("already taken") should show the real state.
+  revalidatePath(`/events/${id}`);
+  return error ? { error } : {};
 }
 
-export async function addItemAction(f: FormData) {
-  await run(f, (uid, db) => {
-    const mode = str(f, "mode") as it.ItemMode;
-    const type = str(f, "type") as it.ItemType;
-    if (!["single", "per_person", "quantity"].includes(mode)) throw new DomainError("Pick how it is shared");
-    return it.addItem(db, uid, str(f, "eventId"), {
-      title: str(f, "title"),
-      type: type === "buy" ? "buy" : "task",
-      mode,
-      quantityTotal: Number(str(f, "quantity")) || null,
-      notes: str(f, "notes"),
+export async function addItemAction(a: {
+  eventId: string;
+  title: string;
+  type: string;
+  mode: string;
+  quantity?: number | string | null;
+  notes?: string | null;
+}) {
+  return run(a.eventId, (uid, db) => {
+    if (!["single", "per_person", "quantity"].includes(a.mode)) throw new DomainError("Pick how it is shared");
+    return it.addItem(db, uid, String(a.eventId), {
+      title: String(a.title ?? ""),
+      type: a.type === "task" ? "task" : "buy",
+      mode: a.mode as it.ItemMode,
+      quantityTotal: Number(a.quantity) || null,
+      notes: a.notes ? String(a.notes) : null,
     });
   });
 }
 
-export async function addTemplateAction(f: FormData) {
-  await run(f, (uid, db) => it.addCampingTemplate(db, uid, str(f, "eventId")));
+export async function addTemplateAction(a: { eventId: string }) {
+  return run(a.eventId, (uid, db) => it.addCampingTemplate(db, uid, String(a.eventId)));
 }
 
-export async function takeAction(f: FormData) {
-  await run(f, (uid, db) => it.takeItem(db, uid, str(f, "itemId"), Number(str(f, "quantity")) || 1));
+export async function takeAction(a: { eventId: string; itemId: string; quantity?: number }) {
+  return run(a.eventId, (uid, db) => it.takeItem(db, uid, String(a.itemId), Number(a.quantity) || 1));
 }
 
-export async function releaseAction(f: FormData) {
-  await run(f, (uid, db) => it.releaseClaim(db, uid, str(f, "claimId")));
+export async function releaseAction(a: { eventId: string; claimId: string }) {
+  return run(a.eventId, (uid, db) => it.releaseClaim(db, uid, String(a.claimId)));
 }
 
-export async function reassignAction(f: FormData) {
-  await run(f, (uid, db) => it.reassignClaim(db, uid, str(f, "claimId"), str(f, "toUserId")));
+export async function reassignAction(a: { eventId: string; claimId: string; toUserId: string }) {
+  return run(a.eventId, (uid, db) => it.reassignClaim(db, uid, String(a.claimId), String(a.toUserId)));
 }
 
-export async function doneAction(f: FormData) {
-  await run(f, (uid, db) => it.setClaimDone(db, uid, str(f, "claimId"), str(f, "done") === "1"));
+export async function doneAction(a: { eventId: string; claimId: string; done: boolean }) {
+  return run(a.eventId, (uid, db) => it.setClaimDone(db, uid, String(a.claimId), a.done === true));
 }
 
-export async function updateItemAction(f: FormData) {
-  await run(f, (uid, db) => it.updateItem(db, uid, str(f, "itemId"), { title: str(f, "title"), notes: str(f, "notes") }));
+export async function updateItemAction(a: { eventId: string; itemId: string; title: string; notes: string }) {
+  return run(a.eventId, (uid, db) => it.updateItem(db, uid, String(a.itemId), { title: String(a.title ?? ""), notes: String(a.notes ?? "") }));
 }
 
-export async function deleteItemAction(f: FormData) {
-  await run(f, (uid, db) => it.deleteItem(db, uid, str(f, "itemId")));
+export async function deleteItemAction(a: { eventId: string; itemId: string }) {
+  return run(a.eventId, (uid, db) => it.deleteItem(db, uid, String(a.itemId)));
 }

@@ -6,19 +6,12 @@ import { appOrigin, requireUser } from "@/lib/auth";
 import { getMembership } from "@/lib/domain";
 import { itemsWithClaims } from "@/lib/items";
 import { regenerateInviteAction } from "../../actions";
-import { ItemsSection } from "./items-section";
+import { InviteBar } from "../../invite-bar";
+import { ItemsPanel, type PRow } from "./items-panel";
 import { CopyButton } from "../../copy-button";
 
-export default async function EventPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<{ view?: string; error?: string }>;
-}) {
+export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { view: viewParam, error } = await searchParams;
-  const view = viewParam === "mine" || viewParam === "open" ? viewParam : "all";
   const user = await requireUser(`/events/${id}`);
   const db = await getDb();
   const me = await getMembership(db, user.id, id);
@@ -40,6 +33,19 @@ export default async function EventPage({
     .limit(30);
 
   const origin = await appOrigin();
+  const inviteUrl = `${origin}/join/${event.inviteToken}`;
+  const panelRows: PRow[] = rows.map((r) => ({
+    status: r.status,
+    item: {
+      id: r.item.id,
+      title: r.item.title,
+      type: r.item.type,
+      mode: r.item.mode,
+      quantityTotal: r.item.quantityTotal,
+      notes: r.item.notes,
+    },
+    claims: r.claims.map((c) => ({ id: c.id, userId: c.userId, quantity: c.quantity, status: c.status })),
+  }));
 
   return (
     <>
@@ -47,16 +53,15 @@ export default async function EventPage({
         <h1>{event.name}</h1>
         <p className="muted">{[event.date?.toISOString().slice(0, 10), event.location].filter(Boolean).join(" · ")}</p>
       </div>
+      <InviteBar link={inviteUrl} people={members.length} />
       <div className="event-grid">
         <div className="col-main">
-      <ItemsSection
+      <ItemsPanel
         eventId={id}
         meId={user.id}
         isOwner={me.role === "owner"}
         members={members.map((m) => ({ userId: m.userId, email: m.username }))}
-        rows={rows}
-        view={view}
-        error={error}
+        rows={panelRows}
       />
 
         </div>
