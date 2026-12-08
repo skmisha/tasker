@@ -3,6 +3,7 @@ import { and, count, eq, max, sql } from "drizzle-orm";
 import { hash, verify } from "@node-rs/argon2";
 import type { DB } from "@/db";
 import { cleanName, NAME_MAX } from "./names";
+import { isIcon, pickFreeIcon } from "./icons";
 import { activity, claims, events, items, memberships, presence, sessions, users } from "@/db/schema";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -92,7 +93,7 @@ export async function createEvent(
         inviteMaxMembers: INVITE_MAX_MEMBERS,
       })
       .returning();
-    await tx.insert(memberships).values({ userId: actorId, eventId: event.id, role: "owner" });
+    await tx.insert(memberships).values({ userId: actorId, eventId: event.id, role: "owner", icon: pickFreeIcon([]) });
     await tx.insert(activity).values({
       eventId: event.id,
       actorId,
@@ -162,7 +163,8 @@ export async function joinWithInvite(db: DB, userId: string, token: string) {
       .where(eq(memberships.eventId, event.id));
     if (n >= event.inviteMaxMembers) throw new DomainError("This event is full");
 
-    await tx.insert(memberships).values({ userId, eventId: event.id, role: "collaborator" });
+    const taken = await tx.select({ icon: memberships.icon }).from(memberships).where(eq(memberships.eventId, event.id));
+    await tx.insert(memberships).values({ userId, eventId: event.id, role: "collaborator", icon: pickFreeIcon(taken.map((t) => t.icon)) });
 
     // New members get a claim for every existing "bring your own" item.
     const perPerson = await tx
@@ -204,7 +206,10 @@ export async function eventVersion(db: DB, eventId: string) {
     .select({ n: count(), last: max(activity.at) })
     .from(activity)
     .where(eq(activity.eventId, eventId));
-  return `${r.n}:${r.last ? new Date(r.last).getTime() : 0}`;
+  // Icons are not activity (changing one is not worth a feed line), but other people's pages still need to refresh.
+  const icons = await db.select({ u: memberships.userId, i: memberships.icon }).from(memberships).where(eq(memberships.eventId, eventId));
+  const iconsKey = createHash("sha1").update(icons.map((x) => `${x.u}${x.i}`).sort().join()).digest("hex").slice(0, 8);
+  return `${r.n}:${r.last ? new Date(r.last).getTime() : 0}:${iconsKey}`;
 }
 
 /** A viewer counts as "here" if their page checked in within this window (the check runs every 5 s). */
@@ -274,4 +279,20 @@ export async function completePasswordReset(db: DB, token: string, password: str
     await tx.delete(sessions).where(eq(sessions.userId, u.id));
   });
   return u;
+}
+
+/** Change your own icon in an event. Taken icons are refused, so everyone stays distinguishable. */
+export async function setMemberIcon(db: DB, userId: string, eventId: string, icon: string) {
+  if (!isIcon(icon)) throw new DomainError("Pick an icon from the list");
+  return db.transaction(async (tx) => {
+    const me = await getMembership(tx as unknown as DB, userId, eventId);
+    if (!me) throw new DomainError("You are not part of this event");
+    const [other] = await tx
+      .select({ userId: memberships.userId })
+      .from(memberships)
+      .where(and(eq(memberships.eventId, eventId), eq(memberships.icon, icon)));
+    if (other && other.userId !== userId) throw new DomainError("Someone already has that icon");
+    await tx.update(memberships).set({ icon }).where(and(eq(memberships.eventId, eventId), eq(memberships.userId, userId)));
+    return icon;
+  });
 }

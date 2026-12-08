@@ -25,7 +25,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
   const [event] = await db.select().from(events).where(eq(events.id, id));
   const members = await db
-    .select({ userId: users.id, username: users.username, displayName: users.displayName, role: memberships.role })
+    .select({ userId: users.id, username: users.username, displayName: users.displayName, role: memberships.role, icon: memberships.icon })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.eventId, id));
@@ -50,15 +50,17 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     .orderBy(desc(activity.at), desc(activity.id))
     .limit(200);
   const names = new Map<string, string>(members.map((m) => [m.userId, nameFor(m)]));
+  const icons = new Map<string, string | null>(members.map((m) => [m.userId, m.icon]));
   for (const f of feedRows) if (f.actorId && f.actorEmail && !names.has(f.actorId)) names.set(f.actorId, nameFor({ displayName: f.actorDisplay, username: f.actorEmail }));
   const feed = buildFeed(feedRows, {
     meId: user.id,
     nameOf: (uid) => names.get(uid) ?? "someone",
+    iconOf: (uid) => icons.get(uid) ?? null,
   });
   const now = new Date().toISOString();
   await touchPresence(db, id, user.id);
   const here = await whoIsHere(db, id);
-  const peopleProps = members.map((m) => ({ userId: m.userId, name: nameFor(m), role: m.role }));
+  const peopleProps = members.map((m) => ({ userId: m.userId, name: nameFor(m), role: m.role, icon: m.icon }));
 
   const origin = await appOrigin();
   const inviteUrl = `${origin}/join/${event.inviteToken}`;
@@ -90,7 +92,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         eventId={id}
         meId={user.id}
         isOwner={me.role === "owner"}
-        members={members.map((m) => ({ userId: m.userId, name: nameFor(m) }))}
+        members={members.map((m) => ({ userId: m.userId, name: nameFor(m), icon: m.icon }))}
         rows={panelRows}
         feed={feed}
         now={now}
@@ -100,7 +102,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <aside className="col-side">
       <section className="card stack sec-people">
         <h2>People ({members.length}/{event.inviteMaxMembers})</h2>
-        <PeopleList members={peopleProps} meId={user.id} initial={here} />
+        <PeopleList eventId={id} members={peopleProps} meId={user.id} initial={here} />
       </section>
 
       <section className="card stack sec-invite">

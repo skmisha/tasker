@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { getDb } from "@/db";
 import { appOrigin, requireUser } from "@/lib/auth";
 import { dispatchNotifications } from "@/lib/notify";
-import { DomainError } from "@/lib/domain";
+import { DomainError, setMemberIcon } from "@/lib/domain";
 import * as it from "@/lib/items";
 
 export type ActionResult = { error?: string; notice?: string };
@@ -119,4 +119,8 @@ export async function importCsvAction(a: { eventId: string; text: string; skipDu
     if (e instanceof DomainError) return { error: e.message };
     throw e;
   }
+}
+
+export async function setIconAction(a: { eventId: string; icon: string }) {
+  return run(a.eventId, (uid, db) => setMemberIcon(db, uid, String(a.eventId), String(a.icon)));
 }

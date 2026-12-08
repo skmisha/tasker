@@ -1,6 +1,10 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import * as DM from "@radix-ui/react-dropdown-menu";
+import { useState, useSyncExternalStore, useTransition } from "react";
+import { setIconAction } from "../../item-actions";
+import { Avatar } from "../../avatar";
+import { ICONS, iconBg } from "@/lib/icons";
 
 /**
  * Who is looking at the event right now. AutoRefresh pushes each answer of the 5 s check in here;
@@ -21,36 +25,87 @@ function useHere(initial: string[]) {
   );
 }
 
-type Member = { userId: string; name: string; role: string };
+type Member = { userId: string; name: string; role: string; icon: string | null };
 
-/** "bob and carol are looking at this now", hidden when you are alone. */
+/** "🦊 bob and 🐻 carol are here now", hidden when you are alone. */
 export function HereBar({ members, meId, initial }: { members: Member[]; meId: string; initial: string[] }) {
   const here = useHere(initial);
   const others = members.filter((m) => m.userId !== meId && here.includes(m.userId));
   if (!others.length) return null;
-  const names = others.map((m) => m.name);
-  const text = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return (
     <p className="here-bar" role="status">
       <span className="here-dot" aria-hidden />
-      <span><strong>{text}</strong> {names.length === 1 ? "is" : "are"} here now</span>
+      <span>
+        {others.map((m, i) => (
+          <span key={m.userId}>
+            {i > 0 && (i === others.length - 1 ? " and " : ", ")}
+            <Avatar icon={m.icon} size={20} /> <strong>{m.name}</strong>
+          </span>
+        ))}{" "}
+        {others.length === 1 ? "is" : "are"} here now
+      </span>
     </p>
   );
 }
 
-export function PeopleList({ members, meId, initial }: { members: Member[]; meId: string; initial: string[] }) {
+export function PeopleList({ eventId, members, meId, initial }: { eventId: string; members: Member[]; meId: string; initial: string[] }) {
   const here = useHere(initial);
+  const taken = new Map(members.filter((m) => m.icon).map((m) => [m.icon!, m.userId]));
   return (
     <ul className="plain people">
       {members.map((m) => {
         const on = here.includes(m.userId);
+        const me = m.userId === meId;
         return (
           <li key={m.userId}>
-            <span className={`here-dot${on ? " on" : ""}`} role="img" aria-label={on ? "here now" : "not here"} />
-            <span className="p-name">{m.name}{m.userId === meId ? " (you)" : ""}</span> <span className="pill">{m.role}</span>
+            {me ? <IconPicker eventId={eventId} icon={m.icon} taken={taken} meId={meId} on={on} /> : <Avatar icon={m.icon} size={32} on={on} />}
+            <span className="p-name">
+              {m.name}
+              {me ? " (you)" : ""}
+              <span className="sr-only">{on ? ", here now" : ""}</span>
+            </span>{" "}
+            <span className="pill">{m.role}</span>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** Your own avatar is a button: pick another icon. Icons other people have are greyed out. */
+function IconPicker({ eventId, icon, taken, meId, on }: { eventId: string; icon: string | null; taken: Map<string, string>; meId: string; on: boolean }) {
+  const [pending, start] = useTransition();
+  const [err, setErr] = useState<string>();
+  return (
+    <DM.Root>
+      <DM.Trigger asChild>
+        <button type="button" className="avatar-btn" aria-label={`Your icon ${icon ?? ""}. Change it`} title="Change your icon" disabled={pending}>
+          <Avatar icon={icon} size={32} on={on} />
+        </button>
+      </DM.Trigger>
+      <DM.Portal>
+        <DM.Content className="sel-content icon-grid" align="start" sideOffset={6} collisionPadding={8}>
+          <p className="icon-grid-title">Pick your icon</p>
+          <div className="icon-grid-items">
+            {ICONS.map((i) => {
+              const other = taken.get(i) && taken.get(i) !== meId;
+              return (
+                <DM.Item
+                  key={i}
+                  disabled={Boolean(other)}
+                  className={`icon-opt${i === icon ? " sel" : ""}`}
+                  aria-label={other ? `${i} (taken)` : i}
+                  style={{ background: iconBg(i) }}
+                  onSelect={() => start(async () => setErr((await setIconAction({ eventId, icon: i })).error))}
+                >
+                  {i}
+                </DM.Item>
+              );
+            })}
+          </div>
+          {err && <p className="error small" role="alert">{err}</p>}
+        </DM.Content>
+      </DM.Portal>
+    </DM.Root>
   );
 }

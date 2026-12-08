@@ -16,6 +16,7 @@ export type FeedEntry = {
   at: string; // ISO
   actorId: string | null;
   actorName: string; // "You" for the viewer
+  actorIcon: string | null;
   mine: boolean;
   /** Sentence after the actor's name, e.g. `took “Gas stove”`. */
   text: string;
@@ -35,7 +36,7 @@ const q = (t: string) => `“${t}”`;
 const MODE: Record<string, string> = { single: "one person", per_person: "everyone brings their own", quantity: "split between people" };
 const KIND: Record<string, string> = { buy: "Bring", task: "Task" };
 
-export function buildFeed(rows: RawActivity[], ctx: { meId: string; nameOf: (id: string) => string }): FeedEntry[] {
+export function buildFeed(rows: RawActivity[], ctx: { meId: string; nameOf: (id: string) => string; iconOf?: (id: string) => string | null }): FeedEntry[] {
   const who = (id: string) => (id === ctx.meId ? "You" : ctx.nameOf(id));
   const poss = (id: string) => (id === ctx.meId ? "your" : `${ctx.nameOf(id)}'s`);
 
@@ -137,6 +138,7 @@ export function buildFeed(rows: RawActivity[], ctx: { meId: string; nameOf: (id:
       at: r.at.toISOString(),
       actorId: r.actorId,
       actorName: r.actorId ? who(r.actorId) : "Someone",
+      actorIcon: r.actorId ? (ctx.iconOf?.(r.actorId) ?? null) : null,
       mine: r.actorId === ctx.meId,
       text,
       short,

@@ -117,3 +117,9 @@ link through a mail provider (needs a domain).
 
 ## Testing Telegram
 `TELEGRAM_API_BASE` (default `https://api.telegram.org`) lets tests point the bot at a fake server.
+
+## Member icons
+Each member has an animal icon, different for everyone in the same event (unique index on event + icon). It is picked at random among the
+free ones when someone creates or joins an event, and shows next to names in rows, People, the feed, the assign menu and the "here now"
+banner. You can change your own by tapping your icon in People; icons other people use are greyed out. A change is not logged in the feed,
+but it is part of the page fingerprint, so everyone's page updates on its own. The migration gave existing members icons in joining order.

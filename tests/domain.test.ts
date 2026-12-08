@@ -135,3 +135,58 @@ test("password reset: needs Telegram, one use, expires, signs out everywhere, sa
   await db.update(users).set({ passwordResetExpires: new Date(Date.now() - 1000) }).where(eq(users.id, u.id));
   await assert.rejects(d.completePasswordReset(db, r2!.token, "another-pass-1"), /expired/);
 });
+
+test("member icons: everyone in an event gets a different one; changing is refused when taken", async () => {
+  const { ICONS } = await import("@/lib/icons");
+  const { memberships } = await import("@/db/schema");
+  const db = await getDb();
+  const tag = Math.random().toString(36).slice(2, 8);
+  const owner = await d.signup(db, `io${tag}@example.com`, "password-1");
+  const ev = await d.createEvent(db, owner.id, { name: "Icons" });
+  const ids = [owner.id];
+  for (let i = 0; i < 7; i++) {
+    const u = await d.signup(db, `i${i}${tag}@example.com`, "password-1");
+    await d.joinWithInvite(db, u.id, ev.inviteToken);
+    ids.push(u.id);
+  }
+  const rows = await db.select().from(memberships).where(eq(memberships.eventId, ev.id));
+  const icons = rows.map((r) => r.icon);
+  assert.equal(icons.length, 8);
+  assert.ok(icons.every((i) => i && (ICONS as readonly string[]).includes(i)), "all valid icons");
+  assert.equal(new Set(icons).size, 8, "all different");
+
+  const mine = rows.find((r) => r.userId === ids[0])!.icon!;
+  const theirs = rows.find((r) => r.userId === ids[1])!.icon!;
+  await assert.rejects(d.setMemberIcon(db, ids[0], ev.id, theirs), /already has that icon/);
+  await assert.rejects(d.setMemberIcon(db, ids[0], ev.id, "💩"), /Pick an icon/);
+  const free = ICONS.find((i) => !icons.includes(i))!;
+  await d.setMemberIcon(db, ids[0], ev.id, free);
+  await d.setMemberIcon(db, ids[0], ev.id, free); // choosing your own again is fine
+  await d.setMemberIcon(db, ids[1], ev.id, mine); // and the released one is free for others
+  const stranger = await d.signup(db, `st${tag}@example.com`, "password-1");
+  await assert.rejects(d.setMemberIcon(db, stranger.id, ev.id, ICONS[20]), /not part/);
+  // another event can reuse the same icons
+  const ev2 = await d.createEvent(db, owner.id, { name: "Other" });
+  const [m2] = await db.select().from(memberships).where(eq(memberships.eventId, ev2.id));
+  assert.ok(m2.icon);
+});
+
+test("migration 0005 gives existing members distinct icons per event, in joining order", async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const fs = await import("node:fs");
+  const pg = new PGlite();
+  const files = fs.readdirSync("drizzle").filter((f) => f.endsWith(".sql")).sort();
+  const run = async (f: string) => {
+    for (const stmt of fs.readFileSync(`drizzle/${f}`, "utf8").split("--> statement-breakpoint")) if (stmt.trim()) await pg.exec(stmt);
+  };
+  for (const f of files.filter((f) => f < "0005")) await run(f);
+  const U = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
+  const E = (n: number) => `10000000-0000-0000-0000-00000000000${n}`;
+  for (let n = 1; n <= 3; n++) await pg.exec(`INSERT INTO users (id, username, password_hash) VALUES ('${U(n)}','u${n}@x.com','h')`);
+  for (let e = 1; e <= 2; e++) await pg.exec(`INSERT INTO events (id, name, owner_id, invite_token, invite_expires_at, invite_max_members) VALUES ('${E(e)}','e${e}','${U(1)}','t${e}', now(), 8)`);
+  await pg.exec(`INSERT INTO memberships (user_id, event_id, role, joined_at) VALUES ('${U(1)}','${E(1)}','owner', now() - interval '3 day'), ('${U(2)}','${E(1)}','collaborator', now() - interval '2 day'), ('${U(3)}','${E(1)}','collaborator', now() - interval '1 day'), ('${U(1)}','${E(2)}','owner', now())`);
+  await run(files.find((f) => f.startsWith("0005"))!);
+  const r = await pg.query<{ user_id: string; event_id: string; icon: string }>(`SELECT user_id, event_id, icon FROM memberships ORDER BY event_id, joined_at`);
+  assert.deepEqual(r.rows.map((x) => x.icon), ["🦊", "🐻", "🦉", "🦊"]);
+  await assert.rejects(pg.exec(`UPDATE memberships SET icon = '🦊' WHERE user_id = '${U(2)}' AND event_id = '${E(1)}'`), /unique|duplicate/i);
+});

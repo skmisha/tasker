@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { FeedEntry } from "@/lib/activity-text";
+import { Avatar } from "./avatar";
 import { RelTime } from "./rel-time";
 
 export function ActivityFeed({ entries, now, initial = 8 }: { entries: FeedEntry[]; now: string; initial?: number }) {
@@ -15,7 +16,7 @@ export function ActivityFeed({ entries, now, initial = 8 }: { entries: FeedEntry
         {shown.map((e) => (
           <li key={e.id} className={e.mine ? "mine" : ""}>
             <span className="feed-text">
-              <strong>{e.actorName}</strong> {e.text}
+              {e.actorIcon && <Avatar icon={e.actorIcon} size={20} />} <strong>{e.actorName}</strong> {e.text}
             </span>
             <span className="feed-time muted">
               <RelTime at={e.at} now={now} />

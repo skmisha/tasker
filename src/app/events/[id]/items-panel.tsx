@@ -14,6 +14,7 @@ import {
   type ActionResult,
 } from "../../item-actions";
 import type { FeedEntry } from "@/lib/activity-text";
+import { Avatar } from "../../avatar";
 import { ImportPanel } from "./import-panel";
 import { RelTime } from "../../rel-time";
 import { Select } from "../../select";
@@ -22,7 +23,7 @@ export type PItem = { id: string; title: string; type: "task" | "buy"; mode: "si
 export type PClaim = { id: string; userId: string; quantity: number; status: "todo" | "done" };
 export type PStatus = "unclaimed" | "partial" | "claimed" | "done";
 export type PRow = { item: PItem; claims: PClaim[]; status: PStatus };
-export type PMember = { userId: string; name: string };
+export type PMember = { userId: string; name: string; icon: string | null };
 
 type Run = (fn: () => Promise<ActionResult | void>, after?: (r: ActionResult) => void) => void;
 type View = "all" | "mine" | "open";
@@ -297,7 +298,7 @@ function ItemRow({ row, eventId, meId, isOwner, members, run, history, now }: { 
   ) : status === "done" ? (
     <span className="check on static" aria-label="Done"><Icon d={CHECK} size={18} /></span>
   ) : claims.length ? (
-    <span className="avatar" aria-hidden="true">{(members.find((m) => m.userId === claims[0].userId)?.name ?? "?").slice(0, 1).toUpperCase()}</span>
+    <Avatar icon={members.find((m) => m.userId === claims[0].userId)?.icon} />
   ) : (
     <span className="check dashed" aria-label="Unclaimed" />
   );
@@ -359,7 +360,7 @@ function ItemRow({ row, eventId, meId, isOwner, members, run, history, now }: { 
                               .filter((m) => m.userId !== c.userId)
                               .map((m) => (
                                 <DM.Item key={m.userId} className="sel-item" onSelect={() => run(() => reassignAction({ eventId, claimId: c.id, toUserId: m.userId }))}>
-                                  {m.userId === meId ? "Me" : m.name}
+                                  <Avatar icon={m.icon} size={20} /> {m.userId === meId ? "Me" : m.name}
                                 </DM.Item>
                               ))}
                           </DM.SubContent>

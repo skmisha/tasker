@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -60,9 +61,11 @@ export const memberships = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
     role: eventRole("role").notNull(),
+    // Each member's icon in this event; unique per event (see the index).
+    icon: text("icon"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.eventId] })],
+  (t) => [primaryKey({ columns: [t.userId, t.eventId] }), uniqueIndex("memberships_event_icon_uq").on(t.eventId, t.icon)],
 );
 
 export const items = pgTable(
